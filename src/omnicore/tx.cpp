@@ -396,6 +396,7 @@ bool CMPTransaction::interpret_SendToMany()
         PrintToLog("\t       receivers: %d\n", numberOfSTMReceivers);
     }
 
+    nValue = 0;
     size_t pos = 9;
     for (uint8_t i = 0; i < numberOfSTMReceivers; ++i) {
         uint8_t outputN = 0;
@@ -405,6 +406,9 @@ bool CMPTransaction::interpret_SendToMany()
         memcpy(&valueN, &pkt[pos+1], 8);
         SwapByteOrder64(valueN);
 
+        if (valueN == 0 || valueN > MAX_INT_8_BYTES - nValue) {
+            return false;
+        }
         outputValuesForSTM.push_back(std::make_tuple(outputN, valueN));
         nValue += valueN;
 
@@ -1695,6 +1699,9 @@ int CMPTransaction::logicMath_SendToMany()
             return (PKT_ERROR_SEND_MANY -27);
         }
 
+        if (amount == 0 || amount > MAX_INT_8_BYTES - totalAmount) {
+            return (PKT_ERROR_SEND_MANY -23);
+        }
         totalAmount += amount;
         totalOutputs += 1;
     }
@@ -1709,10 +1716,32 @@ int CMPTransaction::logicMath_SendToMany()
         return (PKT_ERROR_SEND_MANY -29);
     }
 
+    // Validate every intermediate balance before changing any state. This also
+    // handles repeated destinations and sends back to the sender.
+    std::map<std::string, int64_t> projected;
+    auto balance = [&](const std::string& address) -> int64_t& {
+        return projected.emplace(address, GetTokenBalance(address, property, BALANCE)).first->second;
+    };
+    for (const auto& entry : outputValuesForSTM) {
+        std::string destination;
+        if (!getValidStmAddressAt(std::get<0>(entry), destination)) {
+            return (PKT_ERROR_SEND_MANY -26);
+        }
+        const int64_t amount = static_cast<int64_t>(std::get<1>(entry));
+        if (balance(sender) < amount) {
+            return (PKT_ERROR_SEND_MANY -25);
+        }
+        balance(sender) -= amount;
+        if (balance(destination) > std::numeric_limits<int64_t>::max() - amount) {
+            return (PKT_ERROR_SEND_MANY -23);
+        }
+        balance(destination) += amount;
+    }
+
     // Move the tokens
     for (const std::tuple<uint8_t, uint64_t>& entry : outputValuesForSTM) {
         uint8_t output = std::get<0>(entry);
-        uint64_t amount = std::get<1>(entry);
+        const int64_t amount = static_cast<int64_t>(std::get<1>(entry));
 
         std::string receiver;
         assert(getValidStmAddressAt(output, receiver));

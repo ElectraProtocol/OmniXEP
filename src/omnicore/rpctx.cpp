@@ -565,6 +565,9 @@ static UniValue omni_sendtomany(const JSONRPCRequest& request)
         std::string address = ParseAddress(uvOutput);
         uint64_t amount = ParseAmount(uvAmount, isPropertyDivisible(propertyId));
 
+        if (amount == 0 || amount > MAX_INT_8_BYTES - amountToSend) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, "Send-to-many total amount out of range");
+        }
         amountToSend += amount;
         receiverAddresses.push_back(address);
         outputValues.push_back(std::make_tuple(idx, amount)); // note, this would be an invalid position

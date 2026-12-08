@@ -149,6 +149,60 @@ struct PropertyCostSetup : RegTestingSetup {
 
 BOOST_FIXTURE_TEST_SUITE(omnicore_property_cost_execution_tests, PropertyCostSetup)
 
+BOOST_AUTO_TEST_CASE(send_to_many_checked_amounts_and_atomic_balances)
+{
+    MutableConsensusParams().MSC_SEND_TO_MANY_BLOCK = 0;
+    const std::string sender = "stm-sender";
+    const std::string victim = "stm-victim";
+    const std::string receiver = "stm-receiver";
+    const uint32_t property = 1;
+    auto execute = [&](const std::vector<std::tuple<uint8_t, uint64_t>>& entries) {
+        auto payload = CreatePayload_SendToMany(property, entries);
+        CMPTransaction omni;
+        omni.Set(sender, "", 0, uint256(), 0, 0, payload.data(), payload.size(), 3, 0);
+        omni.addValidStmAddress(1, victim);
+        omni.addValidStmAddress(2, receiver);
+        omni.addValidStmAddress(3, sender);
+        omni.unlockLogic();
+        return omni.interpretPacket();
+    };
+    const uint64_t maximum = std::numeric_limits<int64_t>::max();
+    for (const auto& entries : std::vector<std::vector<std::tuple<uint8_t, uint64_t>>>{
+            {{1, std::numeric_limits<uint64_t>::max()}, {2, 2}},
+            {{1, maximum}, {2, maximum}, {2, 3}},
+            {{1, maximum}, {2, 1}}, {{1, 0}}, {{1, maximum + 1}}}) {
+        mp_tally_map.clear();
+        BOOST_REQUIRE(update_tally_map(sender, property, 1, BALANCE));
+        BOOST_REQUIRE(update_tally_map(victim, property, 1, BALANCE));
+        BOOST_CHECK_LT(execute(entries), 0);
+        BOOST_CHECK_EQUAL(GetTokenBalance(sender, property, BALANCE), 1);
+        BOOST_CHECK_EQUAL(GetTokenBalance(victim, property, BALANCE), 1);
+        BOOST_CHECK_EQUAL(GetTokenBalance(receiver, property, BALANCE), 0);
+    }
+    mp_tally_map.clear();
+    BOOST_REQUIRE(update_tally_map(sender, property, 10, BALANCE));
+    BOOST_CHECK_EQUAL(execute({{1, 2}, {1, 3}, {3, 1}, {2, 4}}), 0);
+    BOOST_CHECK_EQUAL(GetTokenBalance(sender, property, BALANCE), 1);
+    BOOST_CHECK_EQUAL(GetTokenBalance(victim, property, BALANCE), 5);
+    BOOST_CHECK_EQUAL(GetTokenBalance(receiver, property, BALANCE), 4);
+    BOOST_CHECK_LT(execute({{2, 2}}), 0);
+    BOOST_CHECK_EQUAL(GetTokenBalance(sender, property, BALANCE), 1);
+
+    // Even an inconsistent imported balance must fail before any earlier entry moves.
+    mp_tally_map.clear();
+    BOOST_REQUIRE(update_tally_map(sender, property, 2, BALANCE));
+    BOOST_REQUIRE(update_tally_map(receiver, property, maximum, BALANCE));
+    BOOST_CHECK_LT(execute({{1, 1}, {2, 1}}), 0);
+    BOOST_CHECK_EQUAL(GetTokenBalance(sender, property, BALANCE), 2);
+    BOOST_CHECK_EQUAL(GetTokenBalance(victim, property, BALANCE), 0);
+    BOOST_CHECK_EQUAL(GetTokenBalance(receiver, property, BALANCE), maximum);
+
+    mp_tally_map.clear();
+    BOOST_REQUIRE(update_tally_map(sender, property, maximum, BALANCE));
+    BOOST_CHECK_EQUAL(execute({{1, maximum}}), 0);
+    BOOST_CHECK_EQUAL(GetTokenBalance(victim, property, BALANCE), maximum);
+}
+
 BOOST_AUTO_TEST_CASE(all_creation_paths_and_ecosystems)
 {
     MutableConsensusParams().PROPERTY_COST_BLOCK = -1; // The fixture's containing block is genesis (height 0).

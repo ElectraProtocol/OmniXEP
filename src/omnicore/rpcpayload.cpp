@@ -159,6 +159,7 @@ static UniValue omni_createpayload_sendtomany(const JSONRPCRequest& request)
     uint32_t propertyId = ParsePropertyId(request.params[0]);
     std::vector<std::tuple<uint8_t, uint64_t>> outputValues;
 
+    uint64_t total = 0;
     for (unsigned int idx = 0; idx < request.params[1].size(); idx++) {
         const UniValue& input = request.params[1][idx];
         const UniValue& o = input.get_obj();
@@ -169,6 +170,10 @@ static UniValue omni_createpayload_sendtomany(const JSONRPCRequest& request)
         uint8_t output = ParseStmOutputIndex(uvOutput);
         uint64_t amount = ParseAmount(uvAmount, isPropertyDivisible(propertyId));
 
+        if (amount == 0 || amount > MAX_INT_8_BYTES - total) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, "Send-to-many total amount out of range");
+        }
+        total += amount;
         outputValues.push_back(std::make_tuple(output, amount));
     }
 
