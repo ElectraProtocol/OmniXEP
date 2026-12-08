@@ -165,7 +165,7 @@ std::vector<TransactionCheckpoint> CMainConsensusParams::GetTransactions() const
  */
 CMainConsensusParams::CMainConsensusParams()
 {
-    PROPERTY_COST_BLOCK = std::numeric_limits<int>::max();
+    PROPERTY_COST_BLOCK = 2357000;
     // Exodus related:
     exodusBonusPerWeek = 0;   //No bonus
     exodusDeadline = 1698809526; // Wed Nov 01 2023 03:32:06 GMT+0000

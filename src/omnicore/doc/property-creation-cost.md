@@ -1,5 +1,7 @@
 # Property creation cost and peer compatibility
 
+The current 2.1.0 source also validates NFT metadata ranges and repairs snapshot cleanup. See [nft-metadata-validation.md](nft-metadata-validation.md). The sections below describe the original 2.0.0 property-cost implementation; the current identified Omni peer minimum is 2.1.0.
+
 OmniXEP 2.0.0 implements a Layer 2 creation cost for transaction types 50 (fixed), 51 (crowdsale, all supported versions), and 54 (managed fungible or NFT collection). It applies to both property ecosystems. XEP Layer 1 consensus is unchanged.
 
 ## Consensus rule
@@ -27,7 +29,7 @@ A transaction prepared below the boundary without payment can become invalid if 
 
 ## Selective peer upgrade
 
-The P2P protocol version and generic minimum remain unchanged. `IsSupportedOmniPeer` checks the existing `Omni:<version>` user-agent identity during `VERSION` handling, before acknowledging the handshake. Identified Omni releases below `MIN_OMNI_PEER_VERSION` (2.0.0) are disconnected on inbound, outbound and manual connections. Version components are compared numerically. Malformed, overflowing and duplicate Omni version advertisements are rejected. The input is bounded to the existing 256-byte user-agent limit.
+The P2P protocol version and generic minimum remain unchanged. `IsSupportedOmniPeer` checks the existing `Omni:<version>` user-agent identity during `VERSION` handling, before acknowledging the handshake. Identified Omni releases below the current `MIN_OMNI_PEER_VERSION` (2.1.0) are disconnected on inbound, outbound and manual connections. Version components are compared numerically. Malformed, overflowing and duplicate Omni version advertisements are rejected. The input is bounded to the existing 256-byte user-agent limit.
 
 Peers without an Omni identifier, including ordinary XEP-Core peers, remain eligible under existing Layer 1 rules. Peer advertisements are not authenticated; an older or modified peer can omit or fake its identity. Local Layer 2 validation remains authoritative, including when a creation is relayed through XEP-Core.
 
@@ -35,7 +37,7 @@ New OmniXEP builds always advertise their Omni version. The legacy `-omniuserage
 
 ## Versions and rollout
 
-Canonical Autotools versions are Omni 2.0.0 and embedded client 1.0.5 (`configure.ac`, with the Omni fallback in `../version.h`). The existing large numeric Omni version encoding now uses `int64_t` instead of overflowing an `int`; `omni_getinfo.omnicoreversion_int` is 200000000000. Its JSON type remains an integer. This does not change activation/alert payload formats, whose version fields remain 32-bit; their pre-existing inability to represent the full large version encoding requires separate protocol work before using those fields for such version numbers.
+Canonical Autotools versions are currently Omni 2.1.0 and embedded client 1.0.5 (`configure.ac`, with the Omni fallback in `../version.h`). The existing large numeric Omni version encoding uses `int64_t`; `omni_getinfo.omnicoreversion_int` is now 200010000000. Its JSON type remains an integer. This does not change activation/alert payload formats, whose version fields remain 32-bit; their pre-existing inability to represent the full large version encoding requires separate protocol work before using those fields for such version numbers.
 
 Before setting a finite height, coordinate all Layer 2 validators, indexers and transaction builders, including bundled backend and desktop daemons. If the disabled-height build has already been distributed, increment the release and selective peer minimum for the release containing the finite height. The disabled build would otherwise still identify as supported while computing the old state. XEP-Core needs no update.
 
