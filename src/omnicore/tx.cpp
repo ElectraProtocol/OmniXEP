@@ -3217,7 +3217,11 @@ int CMPTransaction::logicMath_NonFungibleData()
 
     // ------------------------------------------
 
-    pDbNFT->ChangeNonFungibleTokenData(property, nonfungible_token_start, nonfungible_token_end, nonfungible_data, type);
+    if (!pDbNFT->ChangeNonFungibleTokenData(property, nonfungible_token_start, nonfungible_token_end, nonfungible_data, type)) {
+        PrintToLog("%s(): rejected: non-fungible token range %d-%d does not exist for property %d\n",
+                __func__, nonfungible_token_start, nonfungible_token_end, property);
+        return (PKT_ERROR_NFT -32);
+    }
 
     return 0;
 }

@@ -1,11 +1,14 @@
 #include <omnicore/omnicore.h>
 #include <omnicore/nftdb.h>
+#include <omnicore/persistence.h>
 
+#include <fstream>
 #include <stdint.h>
 #include <string>
 #include <utility>
 
 #include <test/util/setup_common.h>
+#include <validation.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -170,6 +173,54 @@ BOOST_AUTO_TEST_CASE(nftdb_test_rollback)
     BOOST_CHECK(UITDb->GetNonFungibleTokenValueInRange(50, 2001, 3000).empty());
     BOOST_CHECK(UITDb->GetNonFungibleTokenValueInRange(50, 1001, 2000).empty());
     BOOST_CHECK_EQUAL("David", UITDb->GetNonFungibleTokenValueInRange(50, 1, 1000));
+}
+
+BOOST_AUTO_TEST_CASE(metadata_requires_minted_token_range)
+{
+    LOCK(cs_tally);
+    CMPNonFungibleTokensDB db(GetDataDir() / "OMNI_nftdb_metadata_range", true);
+    BOOST_CHECK(!db.HasNonFungibleTokenRange(50, 1, 1));
+    BOOST_CHECK(!db.ChangeNonFungibleTokenData(50, 1, 1, "premint", NonFungibleStorage::IssuerData));
+    BOOST_CHECK(db.GetNonFungibleTokenValue(50, 1, NonFungibleStorage::IssuerData).empty());
+
+    db.CreateNonFungibleTokens(50, 2, "Alice", "");
+    db.CreateNonFungibleTokens(50, 2, "Bob", "");
+    BOOST_CHECK(db.HasNonFungibleTokenRange(50, 1, 4));
+    BOOST_CHECK(!db.HasNonFungibleTokenRange(50, 0, 1));
+    BOOST_CHECK(!db.HasNonFungibleTokenRange(50, 4, 3));
+    BOOST_CHECK(!db.HasNonFungibleTokenRange(50, 1, 5));
+    BOOST_CHECK(db.ChangeNonFungibleTokenData(50, 2, 3, "minted", NonFungibleStorage::IssuerData));
+    BOOST_CHECK_EQUAL(db.GetNonFungibleTokenValue(50, 2, NonFungibleStorage::IssuerData), "minted");
+    BOOST_CHECK_EQUAL(db.GetNonFungibleTokenValue(50, 3, NonFungibleStorage::IssuerData), "minted");
+    BOOST_CHECK(!db.ChangeNonFungibleTokenData(50, 4, 5, "invalid", NonFungibleStorage::IssuerData));
+    BOOST_CHECK(db.GetNonFungibleTokenValue(50, 5, NonFungibleStorage::IssuerData).empty());
+
+    db.DeleteRange(50, 3, 4, NonFungibleStorage::RangeIndex);
+    BOOST_CHECK(!db.HasNonFungibleTokenRange(50, 1, 4));
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+extern fs::path pathStateFiles;
+
+BOOST_FIXTURE_TEST_SUITE(omnicore_snapshot_cleanup_tests, RegTestingSetup)
+
+BOOST_AUTO_TEST_CASE(orphan_snapshot_is_removed_without_crash)
+{
+    mastercore_init();
+    const uint256 unknownHash = uint256S("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
+    const fs::path orphan = pathStateFiles / ("balances-" + unknownHash.ToString() + ".dat");
+    {
+        std::ofstream file(orphan.string());
+        BOOST_REQUIRE(file.good());
+    }
+    {
+        LOCK(cs_main);
+        BOOST_REQUIRE(ChainActive().Tip() != nullptr);
+        prune_state_files(ChainActive().Tip());
+    }
+    BOOST_CHECK(!fs::exists(orphan));
+    mastercore_shutdown();
 }
 
 BOOST_AUTO_TEST_SUITE_END()

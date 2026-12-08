@@ -3,6 +3,7 @@
 #include <omnicore/encoding.h>
 #include <omnicore/errors.h>
 #include <omnicore/omnicore.h>
+#include <omnicore/nftdb.h>
 #include <omnicore/parsing.h>
 #include <omnicore/rules.h>
 #include <omnicore/sp.h>
@@ -148,6 +149,32 @@ struct PropertyCostSetup : RegTestingSetup {
 };
 
 BOOST_FIXTURE_TEST_SUITE(omnicore_property_cost_execution_tests, PropertyCostSetup)
+
+BOOST_AUTO_TEST_CASE(nft_metadata_requires_existing_tokens)
+{
+    const CTransaction collection = transaction(
+        CreatePayload_IssuanceManaged(1, 5, 0, "", "", "metadata-check", "", ""), {});
+    CMPTransaction creation;
+    BOOST_REQUIRE_EQUAL(process(collection, creation), 0);
+    const uint32_t propertyId = pDbSpInfo->findSPByTX(collection.GetHash());
+    BOOST_REQUIRE(propertyId > 0);
+
+    std::string metadata = "issuer-data";
+    CMPTransaction beforeMint;
+    BOOST_CHECK_EQUAL(process(transaction(CreatePayload_SetNonFungibleData(propertyId, 1, 1, 1, metadata), {}), beforeMint), PKT_ERROR_NFT -32);
+    BOOST_CHECK(pDbNFT->GetNonFungibleTokenValue(propertyId, 1, NonFungibleStorage::IssuerData).empty());
+
+    CMPTransaction grant;
+    BOOST_REQUIRE_EQUAL(process(transaction(CreatePayload_Grant(propertyId, 2, ""), {}), grant), 0);
+    CMPTransaction afterMint;
+    BOOST_CHECK_EQUAL(process(transaction(CreatePayload_SetNonFungibleData(propertyId, 1, 2, 1, metadata), {}), afterMint), 0);
+    BOOST_CHECK_EQUAL(pDbNFT->GetNonFungibleTokenValue(propertyId, 1, NonFungibleStorage::IssuerData), metadata);
+    BOOST_CHECK_EQUAL(pDbNFT->GetNonFungibleTokenValue(propertyId, 2, NonFungibleStorage::IssuerData), metadata);
+
+    CMPTransaction outsideMintedRange;
+    BOOST_CHECK_EQUAL(process(transaction(CreatePayload_SetNonFungibleData(propertyId, 2, 3, 1, metadata), {}), outsideMintedRange), PKT_ERROR_NFT -32);
+    BOOST_CHECK(pDbNFT->GetNonFungibleTokenValue(propertyId, 3, NonFungibleStorage::IssuerData).empty());
+}
 
 BOOST_AUTO_TEST_CASE(send_to_many_checked_amounts_and_atomic_balances)
 {

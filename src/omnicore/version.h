@@ -15,7 +15,7 @@
 #define OMNICORE_VERSION_MAJOR       2
 
 // Increase with every non-consensus affecting feature
-#define OMNICORE_VERSION_MINOR       0
+#define OMNICORE_VERSION_MINOR       1
 
 // Increase with every patch, which is not a feature or consensus affecting
 #define OMNICORE_VERSION_PATCH       0
@@ -52,7 +52,7 @@ static const int OMNI_USERAGENT_VERSION =
 extern const std::string OMNI_CLIENT_NAME;
 
 /** Minimum identified Omni peer release, independent of the Layer 1 protocol. */
-static const int MIN_OMNI_PEER_VERSION = 2000000; // 2.0.0 in user-agent version units.
+static const int MIN_OMNI_PEER_VERSION = 2010000; // 2.1.0 in user-agent version units.
 
 /** Accept unidentified Layer 1 peers; reject obsolete or malformed Omni identities. */
 bool IsSupportedOmniPeer(const std::string& userAgent);

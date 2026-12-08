@@ -553,7 +553,7 @@ void prune_state_files(const CBlockIndex* topIndex)
     for (iter = statefulBlockHashes.begin(); iter != statefulBlockHashes.end(); ++iter) {
         // look up the CBlockIndex for height info
         CBlockIndex const *curIndex = GetBlockIndex(*iter);
-        LogPrintf("SNAPSHOT curIndex: %s\n", curIndex->nHeight);
+        LogPrintf("SNAPSHOT curIndex: %d\n", curIndex ? curIndex->nHeight : -1);
 
         bool remove = false;
 
@@ -573,7 +573,7 @@ void prune_state_files(const CBlockIndex* topIndex)
             }
         }
 
-        int ageFromTip = topIndex->nHeight - curIndex->nHeight;
+        int ageFromTip = curIndex ? topIndex->nHeight - curIndex->nHeight : -1;
         LogPrintf("OmniXEP: candidate state %s, inActive=%d, ageFromTip=%d, remove=%d (before age check)\n",
             iter->ToString(), curIndex ? ::ChainActive().Contains(curIndex) : 0, ageFromTip, (int)remove);
 

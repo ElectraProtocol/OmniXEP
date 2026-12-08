@@ -9,6 +9,7 @@
 #include <omnicore/errors.h>
 #include <omnicore/log.h>
 
+#include <algorithm>
 #include <unordered_map>
 #include <utility>
 #include <validation.h>
@@ -99,6 +100,35 @@ std::string CMPNonFungibleTokensDB::GetNonFungibleTokenValueInRange(const uint32
     return {}; // range doesn't exist
 }
 
+bool CMPNonFungibleTokensDB::HasNonFungibleTokenRange(uint32_t propertyId, int64_t tokenIdStart, int64_t tokenIdEnd)
+{
+    if (tokenIdStart <= 0 || tokenIdEnd < tokenIdStart) {
+        return false;
+    }
+
+    // The database key order does not guarantee numeric token order.
+    auto ranges = GetNonFungibleTokenRanges(propertyId);
+    std::sort(ranges.begin(), ranges.end(), [](const std::pair<std::string, std::pair<int64_t, int64_t>>& lhs,
+                                               const std::pair<std::string, std::pair<int64_t, int64_t>>& rhs) {
+        return lhs.second.first < rhs.second.first;
+    });
+
+    int64_t nextToken = tokenIdStart;
+    for (const auto& range : ranges) {
+        if (range.second.second < nextToken) {
+            continue;
+        }
+        if (range.second.first > nextToken) {
+            return false;
+        }
+        if (range.second.second >= tokenIdEnd) {
+            return true;
+        }
+        nextToken = range.second.second + 1;
+    }
+    return false;
+}
+
 /* Moves a range of tokens (returns false if not able to move)
  */
 bool CMPNonFungibleTokensDB::MoveNonFungibleTokens(const uint32_t &propertyId, const int64_t &tokenIdStart, const int64_t &tokenIdEnd, const std::string &from, const std::string &to)
@@ -169,6 +199,10 @@ bool CMPNonFungibleTokensDB::MoveNonFungibleTokens(const uint32_t &propertyId, c
 bool CMPNonFungibleTokensDB::ChangeNonFungibleTokenData(const uint32_t &propertyId, const int64_t &tokenIdStart, const int64_t &tokenIdEnd, const std::string &data, const NonFungibleStorage type)
 {
     if (msc_debug_nftdb) PrintToLog("%s(): %d:%d:%d:%s:%s, line %d, file: %s\n", __FUNCTION__, propertyId, tokenIdStart, tokenIdEnd, data, type == NonFungibleStorage::IssuerData ? "IssuerData" : "HolderData", __LINE__, __FILE__);
+
+    if (!HasNonFungibleTokenRange(propertyId, tokenIdStart, tokenIdEnd)) {
+        return false;
+    }
 
     // Get all ranges in the range we are setting.
     std::set<std::pair<int64_t,int64_t>> ranges;

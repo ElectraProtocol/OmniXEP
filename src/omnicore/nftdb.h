@@ -58,6 +58,8 @@ public:
     std::string GetNonFungibleTokenValue(const uint32_t &propertyId, const int64_t &tokenId, const NonFungibleStorage type);
     // Checks if the range of tokens is contiguous (ie owned by a single address)
     std::string GetNonFungibleTokenValueInRange(const uint32_t &propertyId, const int64_t &rangeStart, const int64_t &rangeEnd);
+    // Checks that every token ID in the range has been minted.
+    bool HasNonFungibleTokenRange(uint32_t propertyId, int64_t tokenIdStart, int64_t tokenIdEnd);
     // Counts the highest token range end (which is thus the total number of tokens)
     int64_t GetHighestRangeEnd(const uint32_t &propertyId);
     // Creates a range of non-fungible tokens
