@@ -1,14 +1,28 @@
 #ifndef XEP_OMNICORE_RULES_H
 #define XEP_OMNICORE_RULES_H
 
+#include <amount.h>
 #include <uint256.h>
 
 #include <stdint.h>
 #include <string>
 #include <vector>
 
+class CScript;
+class CTransaction;
+
 namespace mastercore
 {
+//! Minimum value of one property creation burn output (never aggregate outputs).
+constexpr CAmount PROPERTY_CREATION_COST = 1000 * COIN;
+
+/** Canonical P2SH burn script; identical on every network. */
+const CScript& PropertyCreationBurnScript();
+/** Whether a single output in this transaction meets the property creation cost. */
+bool HasPropertyCreationPayment(const CTransaction& tx);
+/** Uses the containing block height; the configured block itself is exempt. */
+bool IsPropertyCreationCostRequired(int block);
+
 //! Block to enable the Exodus fundraiser address in regtest mode
 const int MONEYMAN_REGTEST_BLOCK = 101;
 //! Block to enable the Exodus fundraiser address on testnet
@@ -132,6 +146,8 @@ public:
     int MSC_SP_BLOCK;
     //! Block to enable managed properties
     int MSC_MANUALSP_BLOCK;
+    //! Last block exempt from the property creation burn payment.
+    int PROPERTY_COST_BLOCK;
     //! Block to enable send-to-owners transactions
     int MSC_STO_BLOCK;
     //! Block to enable MetaDEx transactions

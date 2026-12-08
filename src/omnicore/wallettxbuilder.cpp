@@ -5,6 +5,8 @@
 #include <omnicore/log.h>
 #include <omnicore/omnicore.h>
 #include <omnicore/parsing.h>
+#include <omnicore/rules.h>
+#include <omnicore/utilsxep.h>
 #include <omnicore/script.h>
 #include <omnicore/walletutils.h>
 
@@ -35,9 +37,30 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <limits>
 
 using mastercore::AddressToPubKey;
 using mastercore::UseEncodingClassC;
+
+CAmount AddPropertyCreationBurnOutput(const std::vector<unsigned char>& payload, int tipHeight,
+                                     std::vector<std::pair<CScript, int64_t>>& outputs)
+{
+    const int lastExempt = mastercore::ConsensusParams().PROPERTY_COST_BLOCK;
+    if (payload.size() < 4 || lastExempt == std::numeric_limits<int>::max() || tipHeight < lastExempt) {
+        return 0;
+    }
+    const uint16_t type = (uint16_t(payload[2]) << 8) | payload[3];
+    if (type != MSC_TYPE_CREATE_PROPERTY_FIXED && type != MSC_TYPE_CREATE_PROPERTY_VARIABLE && type != MSC_TYPE_CREATE_PROPERTY_MANUAL) {
+        return 0;
+    }
+    for (const auto& output : outputs) {
+        if (output.first == mastercore::PropertyCreationBurnScript() && output.second >= mastercore::PROPERTY_CREATION_COST) {
+            return 0;
+        }
+    }
+    outputs.emplace_back(mastercore::PropertyCreationBurnScript(), mastercore::PROPERTY_CREATION_COST);
+    return mastercore::PROPERTY_CREATION_COST;
+}
 
 /** Creates and sends a transaction with multiple receivers. */
 int WalletTxBuilder(
@@ -94,6 +117,10 @@ int WalletTxBuilder(
             }
         }
     }
+
+    // Issuance and sendrawtx must fund the next possible confirmation height.
+    // Add after explicit recipients so an existing qualifying burn is not duplicated.
+    outputAmount += AddPropertyCreationBurnOutput(payload, mastercore::GetHeight(), vecSend);
 
     // Create CRecipients for outputs
     std::vector<CRecipient> vecRecipients;

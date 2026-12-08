@@ -226,6 +226,7 @@ BASE_SCRIPTS = [
     'framework_test_script.py',
     'omni_calculate_fee.py',
     'omni_reorg.py',
+    'omni_peer_versions.py',
     'omni_clientexpiry.py',
     'omni_metadexprices.py',
     'omni_metadexphase3.py',

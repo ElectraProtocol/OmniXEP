@@ -7,6 +7,7 @@
 
 class uint256;
 class CWallet;
+class CScript;
 struct NodeContext;
 
 namespace interfaces {
@@ -19,6 +20,11 @@ class Wallet;
 #include <string>
 #include <tuple>
 #include <vector>
+#include <utility>
+
+/** Adds a missing issuance burn output for the next block; returns added funding. */
+CAmount AddPropertyCreationBurnOutput(const std::vector<unsigned char>& payload, int tipHeight,
+                                     std::vector<std::pair<CScript, int64_t>>& outputs);
 
 /**
  * Creates and sends a transaction.

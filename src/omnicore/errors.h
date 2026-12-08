@@ -301,6 +301,9 @@ inline std::string error_str(int ec) {
       case PKT_ERROR_SP -50:
           ec_str = "Tokens to issue and desired property are not in the same ecosystem";
           break;
+      case PKT_ERROR_SP -51:
+          ec_str = "Property creation requires one output of at least 1000 XEP to xBURNomniXEPXXXXXXXXXXXXXXXXbWWsD9";
+          break;
 
       case PKT_ERROR_TOKENS -22:
           ec_str = "Transaction type or version not permitted";

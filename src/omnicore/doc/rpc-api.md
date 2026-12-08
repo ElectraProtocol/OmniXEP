@@ -334,6 +334,8 @@ $ omnicore-cli "omni_senddexpay" \
 
 ### omni_sendissuancecrowdsale
 
+After the configured property-cost boundary, this RPC funds a 1,000 XEP burn output in addition to the network fee. See [property creation cost](property-creation-cost.md) for activation and raw-builder requirements. The rule starts disabled.
+
 Create new tokens as crowdsale.
 
 **Arguments:**
@@ -372,6 +374,8 @@ $ omnicore-cli "omni_sendissuancecrowdsale" \
 
 ### omni_sendissuancefixed
 
+After the configured property-cost boundary, this RPC funds a 1,000 XEP burn output in addition to the network fee. See [property creation cost](property-creation-cost.md) for activation, confirmation-height and raw-builder requirements. The rule starts disabled.
+
 Create new tokens with fixed supply.
 
 **Arguments:**
@@ -405,6 +409,8 @@ $ omnicore-cli "omni_sendissuancefixed" \
 ---
 
 ### omni_sendissuancemanaged
+
+After the configured property-cost boundary, this RPC funds a 1,000 XEP burn output for both fungible and NFT collection creation, in addition to the network fee. See [property creation cost](property-creation-cost.md). The rule starts disabled.
 
 Create new tokens with manageable supply.
 

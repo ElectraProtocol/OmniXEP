@@ -16,6 +16,7 @@
 #include <omnicore/version.h>
 
 #include <chainparams.h>
+#include <primitives/transaction.h>
 #include <validation.h>
 #include <script/standard.h>
 #include <uint256.h>
@@ -28,6 +29,30 @@
 
 namespace mastercore
 {
+const CScript& PropertyCreationBurnScript()
+{
+    // xBURNomniXEPXXXXXXXXXXXXXXXXbWWsD9 on mainnet. Use script bytes so
+    // validation is independent of address encoding and active network.
+    static const CScript script = CScript() << OP_HASH160 << ParseHex("22c2164bcaba40370fe0fc128008076e143c48d2") << OP_EQUAL;
+    return script;
+}
+
+bool HasPropertyCreationPayment(const CTransaction& tx)
+{
+    for (const CTxOut& output : tx.vout) {
+        if (output.nValue >= PROPERTY_CREATION_COST && output.scriptPubKey == PropertyCreationBurnScript()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool IsPropertyCreationCostRequired(int block)
+{
+    // Do not add one to PROPERTY_COST_BLOCK: INT_MAX intentionally disables it.
+    return block > ConsensusParams().PROPERTY_COST_BLOCK;
+}
+
 /**
  * Returns a mapping of transaction types, and the blocks at which they are enabled.
  */
@@ -140,6 +165,7 @@ std::vector<TransactionCheckpoint> CMainConsensusParams::GetTransactions() const
  */
 CMainConsensusParams::CMainConsensusParams()
 {
+    PROPERTY_COST_BLOCK = std::numeric_limits<int>::max();
     // Exodus related:
     exodusBonusPerWeek = 0;   //No bonus
     exodusDeadline = 1698809526; // Wed Nov 01 2023 03:32:06 GMT+0000
@@ -189,6 +215,7 @@ CMainConsensusParams::CMainConsensusParams()
  */
 CTestNetConsensusParams::CTestNetConsensusParams()
 {
+    PROPERTY_COST_BLOCK = std::numeric_limits<int>::max();
     // Exodus related:
     exodusBonusPerWeek = 0.00;
     exodusDeadline = 1377993600;
@@ -238,6 +265,7 @@ CTestNetConsensusParams::CTestNetConsensusParams()
  */
 CRegTestConsensusParams::CRegTestConsensusParams()
 {
+    PROPERTY_COST_BLOCK = std::numeric_limits<int>::max();
     // Exodus related:
     exodusBonusPerWeek = 0.00;
     exodusDeadline = 1377993600;

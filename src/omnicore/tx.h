@@ -36,6 +36,7 @@ private:
     int64_t blockTime;  // internally nTime is still an "unsigned int"
     unsigned int tx_idx;  // tx # within the block, 0-based
     uint64_t tx_fee_paid;
+    bool propertyCreationPayment;
 
     int pkt_size;
     unsigned char pkt[1 + MAX_PACKETS * PACKET_SIZE];
@@ -137,6 +138,7 @@ private:
     bool interpret_MetaDExCancelEcosystem();
     bool interpret_AcceptOfferXEP();
     bool interpret_CreatePropertyFixed();
+    bool hasRequiredPropertyCreationPayment() const;
     bool interpret_CreatePropertyVariable();
     bool interpret_CloseCrowdsale();
     bool interpret_CreatePropertyManaged();
@@ -281,6 +283,7 @@ public:
         blockTime = 0;
         tx_idx = 0;
         tx_fee_paid = 0;
+        propertyCreationPayment = false;
         pkt_size = 0;
         memset(&pkt, 0, sizeof(pkt));
         encodingClass = 0;
@@ -328,6 +331,7 @@ public:
     /** Sets the given values. */
     void Set(const uint256& t, int b, unsigned int idx, int64_t bt)
     {
+        propertyCreationPayment = false;
         txid = t;
         block = b;
         tx_idx = idx;
@@ -339,6 +343,7 @@ public:
         int b, unsigned int idx, unsigned char *p, unsigned int size, int encodingClassIn, uint64_t txf)
     {
         sender = s;
+        propertyCreationPayment = false;
         receiver = r;
         txid = t;
         block = b;
@@ -350,6 +355,9 @@ public:
         tx_fee_paid = txf;
         memcpy(&pkt, p, pkt_size);
     }
+
+    /** Records a payment verified from the original transaction outputs. */
+    void setPropertyCreationPayment(bool paid) { propertyCreationPayment = paid; }
 
     /** Parses the packet or payload. */
     bool interpret_Transaction();

@@ -2074,6 +2074,12 @@ int CMPTransaction::logicMath_MetaDExCancelEcosystem()
     return rc;
 }
 
+/** Payment evidence is populated only from the original transaction outputs. */
+bool CMPTransaction::hasRequiredPropertyCreationPayment() const
+{
+    return !IsPropertyCreationCostRequired(block) || propertyCreationPayment;
+}
+
 /** Tx 50 */
 int CMPTransaction::logicMath_CreatePropertyFixed(CBlockIndex* pindex)
 {
@@ -2129,6 +2135,10 @@ int CMPTransaction::logicMath_CreatePropertyFixed(CBlockIndex* pindex)
     newSP.fixed = true;
     newSP.creation_block = blockHash;
     newSP.update_block = newSP.creation_block;
+
+    if (!hasRequiredPropertyCreationPayment()) {
+        return (PKT_ERROR_SP -51);
+    }
 
     const uint32_t propertyId = pDbSpInfo->putSP(ecosystem, newSP);
     assert(propertyId > 0);
@@ -2226,6 +2236,10 @@ int CMPTransaction::logicMath_CreatePropertyVariable(CBlockIndex* pindex)
     newSP.percentage = percentage;
     newSP.creation_block = blockHash;
     newSP.update_block = newSP.creation_block;
+
+    if (!hasRequiredPropertyCreationPayment()) {
+        return (PKT_ERROR_SP -51);
+    }
 
     const uint32_t propertyId = pDbSpInfo->putSP(ecosystem, newSP);
     assert(propertyId > 0);
@@ -2362,6 +2376,10 @@ int CMPTransaction::logicMath_CreatePropertyManaged(CBlockIndex* pindex)
     newSP.manual = true;
     newSP.creation_block = blockHash;
     newSP.update_block = newSP.creation_block;
+
+    if (!hasRequiredPropertyCreationPayment()) {
+        return (PKT_ERROR_SP -51);
+    }
 
     uint32_t propertyId = pDbSpInfo->putSP(ecosystem, newSP);
     assert(propertyId > 0);
