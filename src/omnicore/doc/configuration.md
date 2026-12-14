@@ -22,7 +22,7 @@ rpcpassword=5hMTZI9iBGFqKxsWfOUF
 rpcallowip=127.0.0.1
 rpcport=16817
 txindex=1
-datacarriersize=80
+datacarriersize=644
 logtimestamps=1
 omnidebug=tally
 omnidebug=packets
@@ -58,7 +58,7 @@ To run and use Omni Core, no explicit configuration is necessary.
 |------------------------------|--------------|----------------|---------------------------------------------------------------------------------|
 | `autocommit`                 | boolean      | `1`            | enable or disable broadcasting of transactions, when creating transactions      |
 | `datacarrier`                | boolean      | `1`            | if disabled, payloads are embedded multisig, and not in `OP_RETURN` scripts     |
-| `datacarriersize`            | number       | `80`           | the maximum size in byte of payloads embedded in `OP_RETURN` scripts            |
+| `datacarriersize`            | number       | `644`          | maximum size in bytes of the full serialized `OP_RETURN` output script         |
 
 **Note:** the options `-datacarrier` and `datacarriersize` affect the global relay policies of transactions with `OP_RETURN` scripts.
 

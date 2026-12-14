@@ -16,6 +16,9 @@ class CTxOut;
 bool OmniCore_Encode_ClassB(const std::string& senderAddress, const CPubKey& redeemingPubKey, const std::vector<unsigned char>& vchPayload,
                             std::vector<std::pair<CScript, int64_t> >& vecOutputs, CAmount* outputAmount = nullptr);
 
+/** Serialized script size for one Class C push, including marker and push opcodes. */
+size_t OmniClassCScriptSize(size_t payloadSize);
+
 /** Embeds a payload in an OP_RETURN output, prefixed with a transaction marker. */
 bool OmniCore_Encode_ClassC(const std::vector<unsigned char>& vecPayload, std::vector<std::pair<CScript, int64_t> >& vecOutputs);
 

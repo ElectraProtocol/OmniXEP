@@ -52,6 +52,7 @@ static UniValue omni_funded_send(const JSONRPCRequest& request)
            {"propertyid", RPCArg::Type::NUM, RPCArg::Optional::NO, "the identifier of the tokens to send"},
            {"amount", RPCArg::Type::STR, RPCArg::Optional::NO, "the amount to send"},
            {"feeaddress", RPCArg::Type::STR, RPCArg::Optional::NO, "the address that is used for change and to pay for fees, if needed"},
+           {"memo", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "optional memo, up to 619 bytes after activation"},
        },
        RPCResult{
            RPCResult::Type::STR_HEX, "hash", "the hex-encoded transaction hash"
@@ -74,7 +75,8 @@ static UniValue omni_funded_send(const JSONRPCRequest& request)
     RequireBalance(fromAddress, propertyId, amount);
 
     // create a payload for the transaction
-    std::vector<unsigned char> payload = CreatePayload_SimpleSend(propertyId, amount);
+    const std::string memo = request.params[5].isNull() ? "" : ParseOpReturnText(request.params[5], MSC_TYPE_SIMPLE_SEND);
+    std::vector<unsigned char> payload = CreatePayload_SimpleSend(propertyId, amount, memo);
 
     if (wallet) {
         wallet->BlockUntilSyncedToCurrentChain();
@@ -200,6 +202,7 @@ static UniValue omni_send(const JSONRPCRequest& request)
            {"amount", RPCArg::Type::STR, RPCArg::Optional::NO, "the amount to send\n"},
            {"redeemaddress", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "an address that can spend the transaction dust (sender by default)\n"},
            {"referenceamount", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "a xep amount that is sent to the receiver (minimal by default)\n"},
+           {"memo", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "optional memo, up to 619 bytes after activation"},
        },
        RPCResult{
            RPCResult::Type::STR_HEX, "hash", "the hex-encoded transaction hash"
@@ -215,8 +218,9 @@ static UniValue omni_send(const JSONRPCRequest& request)
     std::string toAddress = ParseAddress(request.params[1]);
     uint32_t propertyId = ParsePropertyId(request.params[2]);
     int64_t amount = ParseAmount(request.params[3], isPropertyDivisible(propertyId));
-    std::string redeemAddress = (request.params.size() > 4 && !ParseText(request.params[4]).empty()) ? ParseAddress(request.params[4]): "";
-    int64_t referenceAmount = (request.params.size() > 5) ? ParseAmount(request.params[5], true): 0;
+    std::string redeemAddress = !request.params[4].isNull() && !ParseText(request.params[4]).empty() ? ParseAddress(request.params[4]) : "";
+    int64_t referenceAmount = !request.params[5].isNull() ? ParseAmount(request.params[5], true) : 0;
+    const std::string memo = request.params[6].isNull() ? "" : ParseOpReturnText(request.params[6], MSC_TYPE_SIMPLE_SEND);
 
     // perform checks
     RequireExistingProperty(propertyId);
@@ -224,7 +228,7 @@ static UniValue omni_send(const JSONRPCRequest& request)
     RequireSaneReferenceAmount(referenceAmount);
 
     // create a payload for the transaction
-    std::vector<unsigned char> payload = CreatePayload_SimpleSend(propertyId, amount);
+    std::vector<unsigned char> payload = CreatePayload_SimpleSend(propertyId, amount, memo);
 
     if (wallet) {
         wallet->BlockUntilSyncedToCurrentChain();
@@ -462,7 +466,7 @@ static UniValue omni_setnonfungibledata(const JSONRPCRequest& request)
     uint64_t tokenStart = request.params[1].get_int64();
     int64_t tokenEnd =  request.params[2].get_int64();
     bool issuer = request.params[3].isNum() ? (request.params[3].get_int() != 0) : request.params[3].get_bool();
-    std::string data = ParseText(request.params[4]);
+    std::string data = ParseOpReturnText(request.params[4], MSC_TYPE_NONFUNGIBLE_DATA);
 
     RequireExistingProperty(propertyId);
     RequireNonFungibleProperty(propertyId);
@@ -486,7 +490,7 @@ static UniValue omni_setnonfungibledata(const JSONRPCRequest& request)
     }
 
     // create a payload for the transaction
-    std::vector<unsigned char> payload = CreatePayload_SetNonFungibleData(propertyId, tokenStart, tokenEnd, issuer, data);
+    std::vector<unsigned char> payload = CreatePayload_SetNonFungibleData(propertyId, tokenStart, tokenEnd, issuer, data, data.size() >= SP_STRING_FIELD_LEN);
 
     if (wallet) {
         wallet->BlockUntilSyncedToCurrentChain();
@@ -542,8 +546,18 @@ static UniValue omni_sendtomany(const JSONRPCRequest& request)
     std::string fromAddress = ParseAddress(request.params[0]);
     uint32_t propertyId = ParsePropertyId(request.params[1]);
 
-    // first check, assuming one payload output
-    RequireBoundedStmReceiverNumber(request.params[2].size() + 1);
+    const auto receiverCount = request.params[2].size();
+    if (IsOpReturnDataSizeUpgradeActive(int64_t{GetHeight()} + 1)) {
+        if (receiverCount > OMNI_CLASS_C_STM_MAX_RECIPIENTS) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, "Send To Many supports at most 69 recipients in Class C");
+        }
+        if (!UseEncodingClassC(9 + 9 * receiverCount)) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, "Send To Many payload does not fit the active Class C carrier policy");
+        }
+    }
+
+    // First check, assuming one payload output.
+    RequireBoundedStmReceiverNumber(receiverCount + 1);
 
     // ---
     // dry run to get positions for send-to-many outputs
@@ -565,6 +579,9 @@ static UniValue omni_sendtomany(const JSONRPCRequest& request)
         std::string address = ParseAddress(uvOutput);
         uint64_t amount = ParseAmount(uvAmount, isPropertyDivisible(propertyId));
 
+        if (amount == 0 || amount > MAX_INT_8_BYTES - amountToSend) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, "Send-to-many total amount out of range");
+        }
         amountToSend += amount;
         receiverAddresses.push_back(address);
         outputValues.push_back(std::make_tuple(idx, amount)); // note, this would be an invalid position
@@ -1096,7 +1113,8 @@ static UniValue omni_sendissuancecrowdsale(const JSONRPCRequest& request)
     std::unique_ptr<interfaces::Wallet> pwallet = interfaces::MakeWallet(wallet);
 
     RPCHelpMan{"omni_sendissuancecrowdsale",
-       "Create new tokens as crowdsale.",
+       "Create new tokens as crowdsale.\n"
+       "When the property creation cost is enabled for the next block, includes a 1000 XEP burn output in addition to the network fee.\n",
        {
            {"fromaddress", RPCArg::Type::STR, RPCArg::Optional::NO, "the address to send from\n"},
            {"ecosystem", RPCArg::Type::NUM, RPCArg::Optional::NO, "the ecosystem to create the tokens in (1 for main ecosystem, 2 for test ecosystem)\n"},
@@ -1176,7 +1194,8 @@ static UniValue omni_sendissuancefixed(const JSONRPCRequest& request)
     std::unique_ptr<interfaces::Wallet> pwallet = interfaces::MakeWallet(wallet);
 
     RPCHelpMan{"omni_sendissuancefixed",
-       "\nCreate new tokens with fixed supply.\n",
+       "\nCreate new tokens with fixed supply.\n"
+       "When the property creation cost is enabled for the next block, includes a 1000 XEP burn output in addition to the network fee.\n",
        {
            {"fromaddress", RPCArg::Type::STR, RPCArg::Optional::NO, "the address to send from\n"},
            {"ecosystem", RPCArg::Type::NUM, RPCArg::Optional::NO, "the ecosystem to create the tokens in (1 for main ecosystem, 2 for test ecosystem)\n"},
@@ -1243,7 +1262,8 @@ static UniValue omni_sendissuancemanaged(const JSONRPCRequest& request)
     std::unique_ptr<interfaces::Wallet> pwallet = interfaces::MakeWallet(wallet);
 
     RPCHelpMan{"omni_sendissuancemanaged",
-       "\nCreate new tokens with manageable supply.\n",
+       "\nCreate new tokens with manageable supply.\n"
+       "When the property creation cost is enabled for the next block, includes a 1000 XEP burn output in addition to the network fee.\n",
        {
            {"fromaddress", RPCArg::Type::STR, RPCArg::Optional::NO, "the address to send from\n"},
            {"ecosystem", RPCArg::Type::NUM, RPCArg::Optional::NO, "the ecosystem to create the tokens in (1 for main ecosystem, 2 for test ecosystem)\n"},
@@ -1392,7 +1412,7 @@ static UniValue omni_sendgrant(const JSONRPCRequest& request)
     std::string toAddress = !ParseText(request.params[1]).empty() ? ParseAddress(request.params[1]): "";
     uint32_t propertyId = ParsePropertyId(request.params[2]);
     int64_t amount = ParseAmount(request.params[3], isPropertyDivisible(propertyId));
-    std::string info = (request.params.size() > 4) ? ParseText(request.params[4]) : "";
+    std::string info = (request.params.size() > 4) ? ParseOpReturnText(request.params[4], MSC_TYPE_GRANT_PROPERTY_TOKENS) : "";
 
     // perform checks
     RequireExistingProperty(propertyId);
@@ -1400,7 +1420,7 @@ static UniValue omni_sendgrant(const JSONRPCRequest& request)
     RequireSenderDelegateBeforeIssuer(propertyId, fromAddress);
 
     // create a payload for the transaction
-    std::vector<unsigned char> payload = CreatePayload_Grant(propertyId, amount, info);
+    std::vector<unsigned char> payload = CreatePayload_Grant(propertyId, amount, info, info.size() >= SP_STRING_FIELD_LEN);
 
     if (wallet) {
         wallet->BlockUntilSyncedToCurrentChain();
@@ -1449,7 +1469,7 @@ static UniValue omni_sendrevoke(const JSONRPCRequest& request)
     std::string fromAddress = ParseAddress(request.params[0]);
     uint32_t propertyId = ParsePropertyId(request.params[1]);
     int64_t amount = ParseAmount(request.params[2], isPropertyDivisible(propertyId));
-    std::string memo = (request.params.size() > 3) ? ParseText(request.params[3]): "";
+    std::string memo = (request.params.size() > 3) ? ParseOpReturnText(request.params[3], MSC_TYPE_REVOKE_PROPERTY_TOKENS) : "";
 
     // perform checks
     RequireExistingProperty(propertyId);
@@ -1457,7 +1477,7 @@ static UniValue omni_sendrevoke(const JSONRPCRequest& request)
     RequireBalance(fromAddress, propertyId, amount);
 
     // create a payload for the transaction
-    std::vector<unsigned char> payload = CreatePayload_Revoke(propertyId, amount, memo);
+    std::vector<unsigned char> payload = CreatePayload_Revoke(propertyId, amount, memo, memo.size() >= SP_STRING_FIELD_LEN);
 
     if (wallet) {
         wallet->BlockUntilSyncedToCurrentChain();
@@ -2453,7 +2473,7 @@ static const CRPCCommand commands[] =
 { //  category                             name                            actor (function)               okSafeMode
   //  ------------------------------------ ------------------------------- ------------------------------ ----------
     { "omni layer (transaction creation)", "omni_sendrawtx",               &omni_sendrawtx,               {"fromaddress", "rawtransaction", "referenceaddress", "redeemaddress", "referenceamount"} },
-    { "omni layer (transaction creation)", "omni_send",                    &omni_send,                    {"fromaddress", "toaddress", "propertyid", "amount", "redeemaddress", "referenceamount"} },
+    { "omni layer (transaction creation)", "omni_send",                    &omni_send,                    {"fromaddress", "toaddress", "propertyid", "amount", "redeemaddress", "referenceamount", "memo"} },
     { "omni layer (transaction creation)", "omni_sendxeppayment",          &omni_sendxeppayment,          {"fromaddress", "toaddress", "linkedTxID", "amount"} },
     { "omni layer (transaction creation)", "omni_senddexsell",             &omni_senddexsell,             {"fromaddress", "propertyidforsale", "amountforsale", "amountdesired", "paymentwindow", "minacceptfee", "action"} },
     { "omni layer (transaction creation)", "omni_sendtomany",              &omni_sendtomany,              {"fromaddress", "propertyid", "mapping"} },
@@ -2487,7 +2507,7 @@ static const CRPCCommand commands[] =
     { "hidden",                            "omni_senddeactivation",        &omni_senddeactivation,        {"fromaddress", "featureid"} },
     { "hidden",                            "omni_sendactivation",          &omni_sendactivation,          {"fromaddress", "featureid", "block", "minclientversion"} },
     { "hidden",                            "omni_sendalert",               &omni_sendalert,               {"fromaddress", "alerttype", "expiryvalue", "message"} },
-    { "omni layer (transaction creation)", "omni_funded_send",             &omni_funded_send,             {"fromaddress", "toaddress", "propertyid", "amount", "feeaddress"} },
+    { "omni layer (transaction creation)", "omni_funded_send",             &omni_funded_send,             {"fromaddress", "toaddress", "propertyid", "amount", "feeaddress", "memo"} },
     { "omni layer (transaction creation)", "omni_funded_sendall",          &omni_funded_sendall,          {"fromaddress", "toaddress", "ecosystem", "feeaddress"} },
 
     /* deprecated: */

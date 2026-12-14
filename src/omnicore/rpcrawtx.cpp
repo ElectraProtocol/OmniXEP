@@ -3,6 +3,8 @@
 #include <omnicore/rpc.h>
 #include <omnicore/rpctxobject.h>
 #include <omnicore/rpcvalues.h>
+#include <omnicore/rules.h>
+#include <omnicore/utilsxep.h>
 
 #include <coins.h>
 #include <core_io.h>
@@ -120,12 +122,33 @@ static UniValue omni_decodetransaction(const JSONRPCRequest& request)
     return txObj;
 }
 
+static void CheckUpgradedRawPayloadEncoding(const std::vector<unsigned char>& payload, bool classC)
+{
+    if (payload.size() < 4) {
+        return;
+    }
+
+    const uint16_t version = (uint16_t(payload[0]) << 8) | payload[1];
+    const uint16_t type = (uint16_t(payload[2]) << 8) | payload[3];
+    const bool extended = mastercore::IsOpReturnDataVersion(type, version);
+    const bool active = mastercore::IsOpReturnDataSizeUpgradeActive(int64_t{mastercore::GetHeight()} + 1);
+    if (extended && !active) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "Extended OP_RETURN data is not active");
+    }
+    if (extended || (active && type == MSC_TYPE_SEND_TO_MANY)) {
+        if (!classC || payload.size() > OMNI_CLASS_C_MAX_PAYLOAD || !mastercore::UseEncodingClassC(payload.size())) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, "Payload requires Class C and must fit the active carrier policy");
+        }
+    }
+}
+
 static UniValue omni_createrawtx_opreturn(const JSONRPCRequest& request)
 {
     RPCHelpMan{"omni_createrawtx_opreturn",
        "\nAdds a payload with class C (op-return) encoding to the transaction.\n"
        "\nIf no raw transaction is provided, a new transaction is created.\n"
-       "\nIf the data encoding fails, then the transaction is not modified.\n",
+       "\nFor activated Class C-only payloads, returns an error if encoding fails.\n"
+       "\nOther payloads leave the transaction unmodified if encoding fails.\n",
        {
            {"rawtx", RPCArg::Type::STR, RPCArg::Optional::NO, "the raw transaction to extend (can be null)\n"},
            {"payload", RPCArg::Type::STR, RPCArg::Optional::NO, "the hex-encoded payload to add\n"},
@@ -141,6 +164,7 @@ static UniValue omni_createrawtx_opreturn(const JSONRPCRequest& request)
 
     CMutableTransaction tx = ParseMutableTransaction(request.params[0]);
     std::vector<unsigned char> payload = ParseHexV(request.params[1], "payload");
+    CheckUpgradedRawPayloadEncoding(payload, true);
 
     // extend the transaction
     tx = OmniTxBuilder(tx)
@@ -162,7 +186,8 @@ static UniValue omni_createrawtx_multisig(const JSONRPCRequest& request)
     RPCHelpMan{"omni_createrawtx_multisig",
        "\nAdds a payload with class B (bare-multisig) encoding to the transaction.\n"
        "\nIf no raw transaction is provided, a new transaction is created.\n"
-       "\nIf the data encoding fails, then the transaction is not modified.\n",
+       "\nFor activated Class C-only payloads, returns an error if encoding fails.\n"
+       "\nOther payloads leave the transaction unmodified if encoding fails.\n",
        {
            {"rawtx", RPCArg::Type::STR, RPCArg::Optional::NO, "the raw transaction to extend (can be null)\n"},
            {"payload", RPCArg::Type::STR, RPCArg::Optional::NO, "the hex-encoded payload to add\n"},
@@ -180,6 +205,7 @@ static UniValue omni_createrawtx_multisig(const JSONRPCRequest& request)
 
     CMutableTransaction tx = ParseMutableTransaction(request.params[0]);
     std::vector<unsigned char> payload = ParseHexV(request.params[1], "payload");
+    CheckUpgradedRawPayloadEncoding(payload, false);
     std::string obfuscationSeed = ParseAddressOrEmpty(request.params[2]);
     CPubKey redeemKey = ParsePubKeyOrAddress(pWallet.get(), request.params[3]);
 

@@ -36,6 +36,7 @@ private:
     int64_t blockTime;  // internally nTime is still an "unsigned int"
     unsigned int tx_idx;  // tx # within the block, 0-based
     uint64_t tx_fee_paid;
+    bool propertyCreationPayment;
 
     int pkt_size;
     unsigned char pkt[1 + MAX_PACKETS * PACKET_SIZE];
@@ -54,7 +55,8 @@ private:
     uint64_t nNewValue;
 
     // RevokeTokens
-    char revoke_memo[SP_STRING_FIELD_LEN]; // GrantData, IssuerData or HolderData
+    char revoke_memo[SP_STRING_FIELD_LEN];
+    std::string op_return_text; // Versioned memo or NFT metadata.
 
     // SimpleSend, SendToOwners, TradeOffer, MetaDEx, AcceptOfferXEP,
     // CreatePropertyFixed, CreatePropertyVariable, CloseCrowdsale,
@@ -125,6 +127,7 @@ private:
      * Payload parsing
      */
     bool interpret_TransactionType();
+    bool interpretOpReturnText(int offset, unsigned int maxLength);
     bool interpret_SimpleSend();
     bool interpret_SendToOwners();
     bool interpret_SendAll();
@@ -137,6 +140,7 @@ private:
     bool interpret_MetaDExCancelEcosystem();
     bool interpret_AcceptOfferXEP();
     bool interpret_CreatePropertyFixed();
+    bool hasRequiredPropertyCreationPayment() const;
     bool interpret_CreatePropertyVariable();
     bool interpret_CloseCrowdsale();
     bool interpret_CreatePropertyManaged();
@@ -224,7 +228,8 @@ public:
     std::string getReceiver() const { return receiver; }
     std::string getPayload() const { return HexStr(pkt, pkt + pkt_size); }
     std::string getPayloadData() const { return HexStr(pkt + 4 /* skip version and type */, pkt + pkt_size); }
-    std::string getRevokeMemo() const { return revoke_memo; };
+    const std::string& getSimpleSendMemo() const { return op_return_text; }
+    std::string getRevokeMemo() const { return version == MP_TX_PKT_V1 ? op_return_text : std::string(revoke_memo); }
     uint64_t getAmount() const { return nValue; }
     uint64_t getNewAmount() const { return nNewValue; }
     uint8_t getEcosystem() const { return ecosystem; }
@@ -252,7 +257,7 @@ public:
     uint64_t getNonFungibleTokenStart() const { return nonfungible_token_start; }
     uint64_t getNonFungibleTokenEnd() const { return nonfungible_token_end; }
     uint64_t getNonFungibleDataType() const { return nonfungible_data_type; }
-    std::string getNonFungibleData() const { return nonfungible_data; }
+    std::string getNonFungibleData() const { return version == MP_TX_PKT_V1 ? op_return_text : std::string(nonfungible_data); }
 
     // Send To Many
     // ** Returns number of STM receivers. */
@@ -281,6 +286,7 @@ public:
         blockTime = 0;
         tx_idx = 0;
         tx_fee_paid = 0;
+        propertyCreationPayment = false;
         pkt_size = 0;
         memset(&pkt, 0, sizeof(pkt));
         encodingClass = 0;
@@ -320,6 +326,8 @@ public:
         nonfungible_token_start = 0;
         nonfungible_token_end = 0;
         memset(&nonfungible_data, 0, sizeof(nonfungible_data));
+        memset(&revoke_memo, 0, sizeof(revoke_memo));
+        op_return_text.clear();
         numberOfSTMReceivers = 0;
         outputValuesForSTM.clear();
         validOutputAddressesForSTM.clear();
@@ -328,6 +336,7 @@ public:
     /** Sets the given values. */
     void Set(const uint256& t, int b, unsigned int idx, int64_t bt)
     {
+        propertyCreationPayment = false;
         txid = t;
         block = b;
         tx_idx = idx;
@@ -339,6 +348,7 @@ public:
         int b, unsigned int idx, unsigned char *p, unsigned int size, int encodingClassIn, uint64_t txf)
     {
         sender = s;
+        propertyCreationPayment = false;
         receiver = r;
         txid = t;
         block = b;
@@ -350,6 +360,9 @@ public:
         tx_fee_paid = txf;
         memcpy(&pkt, p, pkt_size);
     }
+
+    /** Records a payment verified from the original transaction outputs. */
+    void setPropertyCreationPayment(bool paid) { propertyCreationPayment = paid; }
 
     /** Parses the packet or payload. */
     bool interpret_Transaction();

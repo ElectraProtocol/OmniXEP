@@ -1,14 +1,32 @@
 #ifndef XEP_OMNICORE_RULES_H
 #define XEP_OMNICORE_RULES_H
 
+#include <amount.h>
 #include <uint256.h>
 
 #include <stdint.h>
 #include <string>
 #include <vector>
 
+class CScript;
+class CTransaction;
+
 namespace mastercore
 {
+//! Minimum value of one property creation burn output (never aggregate outputs).
+constexpr CAmount PROPERTY_CREATION_COST = 1000 * COIN;
+
+/** Canonical P2SH burn script; identical on every network. */
+const CScript& PropertyCreationBurnScript();
+/** Whether a single output in this transaction meets the property creation cost. */
+bool HasPropertyCreationPayment(const CTransaction& tx);
+/** Uses the containing block height; the configured block itself is exempt. */
+bool IsPropertyCreationCostRequired(int block);
+/** Whether the new Class C rules apply at the supplied block height. */
+bool IsOpReturnDataSizeUpgradeActive(int64_t block);
+/** Identifies the new extended-data packet versions. */
+bool IsOpReturnDataVersion(uint16_t txType, uint16_t version);
+
 //! Block to enable the Exodus fundraiser address in regtest mode
 const int MONEYMAN_REGTEST_BLOCK = 101;
 //! Block to enable the Exodus fundraiser address on testnet
@@ -132,6 +150,10 @@ public:
     int MSC_SP_BLOCK;
     //! Block to enable managed properties
     int MSC_MANUALSP_BLOCK;
+    //! Last block exempt from the property creation burn payment.
+    int PROPERTY_COST_BLOCK;
+    //! First block allowing extended Class C data. INT_MAX disables the upgrade.
+    int OP_RETURN_DATA_SIZE_UPGRADE;
     //! Block to enable send-to-owners transactions
     int MSC_STO_BLOCK;
     //! Block to enable MetaDEx transactions

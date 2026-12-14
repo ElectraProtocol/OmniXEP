@@ -22,6 +22,7 @@ All available commands can be listed with `"help"`, and information about a spec
   - [omni_sendissuancecrowdsale](#omni_sendissuancecrowdsale)
   - [omni_sendissuancefixed](#omni_sendissuancefixed)
   - [omni_sendissuancemanaged](#omni_sendissuancemanaged)
+  - [omni_sendtomany](#omni_sendtomany)
   - [omni_sendsto](#omni_sendsto)
   - [omni_sendgrant](#omni_sendgrant)
   - [omni_sendrevoke](#omni_sendrevoke)
@@ -334,6 +335,8 @@ $ omnicore-cli "omni_senddexpay" \
 
 ### omni_sendissuancecrowdsale
 
+After the configured property-cost boundary, this RPC funds a 1,000 XEP burn output in addition to the network fee. See [property creation cost](property-creation-cost.md) for activation and raw-builder requirements. The rule starts disabled.
+
 Create new tokens as crowdsale.
 
 **Arguments:**
@@ -372,6 +375,8 @@ $ omnicore-cli "omni_sendissuancecrowdsale" \
 
 ### omni_sendissuancefixed
 
+After the configured property-cost boundary, this RPC funds a 1,000 XEP burn output in addition to the network fee. See [property creation cost](property-creation-cost.md) for activation, confirmation-height and raw-builder requirements. The rule starts disabled.
+
 Create new tokens with fixed supply.
 
 **Arguments:**
@@ -406,6 +411,8 @@ $ omnicore-cli "omni_sendissuancefixed" \
 
 ### omni_sendissuancemanaged
 
+After the configured property-cost boundary, this RPC funds a 1,000 XEP burn output for both fungible and NFT collection creation, in addition to the network fee. See [property creation cost](property-creation-cost.md). The rule starts disabled.
+
 Create new tokens with manageable supply.
 
 **Arguments:**
@@ -432,6 +439,55 @@ Create new tokens with manageable supply.
 ```bash
 $ omnicore-cli "omni_sendissuancemanaged" \
     "3HsJvhr9qzgRe3ss97b1QHs38rmaLExLcH" 2 1 0 "Companies" "Xep Mining" "Quantum Miner" "" ""
+```
+
+---
+
+### omni_sendtomany
+
+Starting at mainnet block 2,357,001, Type 7 (Send To Many) requires Class C encoding and allows at most 69 recipient entries. Repeated destinations count once per entry in the payload. This rule also applies to transactions constructed outside the wallet RPCs. An invalid Type 7 payload does not transfer tokens, even if the XEP transaction confirms.
+
+Create a transaction that sends units of one fungible property from one address to multiple recipients.
+
+**Arguments:**
+
+| Name | Type | Presence | Description |
+|------|------|----------|-------------|
+| `fromaddress` | string | required | Wallet address that holds the tokens and pays the XEP transaction fee. |
+| `propertyid` | number | required | ID of the fungible OmniXEP property to send. |
+| `mapping` | array of objects | required | Recipient entries. Each object requires an `address` string and an `amount` string. |
+
+Each `amount` must be positive and expressed in token units as a decimal string. Use whole units for indivisible properties.
+
+**Result:**
+
+Returns the transaction ID as a hex string when autocommit is enabled. With [`omni_setautocommit`](#omni_setautocommit) disabled, returns the raw transaction hex without broadcasting.
+
+**Example:**
+
+Send one unit of property `113` to each of two addresses.
+
+```bash
+$ omnixep-cli omni_sendtomany xKutgZdyAPAnHrYE5APQ8NQPBK7DwgWgi6 113 \
+    '[{"address":"xTLv7stdjmCY2uKfNy15Y3B2A4Cx479JeR","amount":"1"},{"address":"xQAHtdCp526pqtAZ7oQy1WFZJhg1jcDtnz","amount":"1"}]'
+```
+
+**Equivalent JSON-RPC request**
+
+```json
+{
+  "jsonrpc": "1.0",
+  "id": "send-to-many",
+  "method": "omni_sendtomany",
+  "params": [
+    "xKutgZdyAPAnHrYE5APQ8NQPBK7DwgWgi6",
+    113,
+    [
+      {"address": "xTLv7stdjmCY2uKfNy15Y3B2A4Cx479JeR", "amount": "1"},
+      {"address": "xQAHtdCp526pqtAZ7oQy1WFZJhg1jcDtnz", "amount": "1"}
+    ]
+  ]
+}
 ```
 
 ---

@@ -151,6 +151,7 @@ bool CMPTransaction::getValidStmAddressAt(uint8_t output, std::string& addressOu
 /** Parses the packet or payload. */
 bool CMPTransaction::interpret_Transaction()
 {
+    op_return_text.clear();
     if (!interpret_TransactionType()) {
         PrintToLog("Failed to interpret type and version\n");
         return false;
@@ -277,10 +278,30 @@ bool CMPTransaction::interpret_TransactionType()
     return true;
 }
 
-/** Tx 1 */
+bool CMPTransaction::interpretOpReturnText(int offset, unsigned int maxLength)
+{
+    if (encodingClass != OMNI_CLASS_C || pkt_size <= offset ||
+        static_cast<unsigned int>(pkt_size - offset - 1) > maxLength || pkt[pkt_size - 1] != '\0') {
+        return false;
+    }
+
+    const char* text = reinterpret_cast<const char*>(pkt + offset);
+    const size_t length = pkt_size - offset - 1;
+    if (memchr(text, '\0', length) != nullptr) {
+        return false;
+    }
+
+    op_return_text.assign(text, length);
+    return true;
+}
+
+/** Tx 0 */
 bool CMPTransaction::interpret_SimpleSend()
 {
     if (pkt_size < 16) {
+        return false;
+    }
+    if (version == MP_TX_PKT_V1 && (!interpretOpReturnText(16, OMNI_OP_RETURN_MEMO_MAX) || op_return_text.empty())) {
         return false;
     }
     memcpy(&property, &pkt[4], 4);
@@ -396,6 +417,7 @@ bool CMPTransaction::interpret_SendToMany()
         PrintToLog("\t       receivers: %d\n", numberOfSTMReceivers);
     }
 
+    nValue = 0;
     size_t pos = 9;
     for (uint8_t i = 0; i < numberOfSTMReceivers; ++i) {
         uint8_t outputN = 0;
@@ -405,6 +427,9 @@ bool CMPTransaction::interpret_SendToMany()
         memcpy(&valueN, &pkt[pos+1], 8);
         SwapByteOrder64(valueN);
 
+        if (valueN == 0 || valueN > MAX_INT_8_BYTES - nValue) {
+            return false;
+        }
         outputValuesForSTM.push_back(std::make_tuple(outputN, valueN));
         nValue += valueN;
 
@@ -757,10 +782,15 @@ bool CMPTransaction::interpret_GrantTokens()
     SwapByteOrder64(nValue);
     nNewValue = nValue;
 
-    // Get NFT data, was memo before and previously unused here.
-    const char* p = 16 + (char*) &pkt;
-    std::string spstr(p);
-    memcpy(nonfungible_data, spstr.c_str(), std::min(spstr.length(), sizeof(nonfungible_data)-1));
+    if (version == MP_TX_PKT_V1) {
+        if (!interpretOpReturnText(16, OMNI_OP_RETURN_MEMO_MAX)) {
+            return false;
+        }
+    } else {
+        const char* p = 16 + (char*) &pkt;
+        std::string spstr(p);
+        memcpy(nonfungible_data, spstr.c_str(), std::min(spstr.length(), sizeof(nonfungible_data)-1));
+    }
 
     // Special case: if can't find the receiver -- assume grant to self!
     if (receiver.empty()) {
@@ -770,7 +800,7 @@ bool CMPTransaction::interpret_GrantTokens()
     if ((!rpcOnly && msc_debug_packets) || msc_debug_packets_readonly) {
         PrintToLog("\t        property: %d (%s)\n", property, strMPProperty(property));
         PrintToLog("\t           value: %s\n", FormatMP(property, nValue));
-        PrintToLog("\t            data: %s\n", nonfungible_data);
+        PrintToLog("\t            data: %s\n", getNonFungibleData());
     }
 
     return true;
@@ -788,15 +818,20 @@ bool CMPTransaction::interpret_RevokeTokens()
     SwapByteOrder64(nValue);
     nNewValue = nValue;
 
-    // Get revoke memo.
-    const char* p = 16 + (char*) &pkt;
-    std::string spstr(p);
-    memcpy(revoke_memo, spstr.c_str(), std::min(spstr.length(), sizeof(revoke_memo)-1));
+    if (version == MP_TX_PKT_V1) {
+        if (!interpretOpReturnText(16, OMNI_OP_RETURN_MEMO_MAX)) {
+            return false;
+        }
+    } else {
+        const char* p = 16 + (char*) &pkt;
+        std::string spstr(p);
+        memcpy(revoke_memo, spstr.c_str(), std::min(spstr.length(), sizeof(revoke_memo)-1));
+    }
 
     if ((!rpcOnly && msc_debug_packets) || msc_debug_packets_readonly) {
         PrintToLog("\t        property: %d (%s)\n", property, strMPProperty(property));
         PrintToLog("\t           value: %s\n", FormatMP(property, nValue));
-        PrintToLog("\t            memo: %s\n", revoke_memo);
+        PrintToLog("\t            memo: %s\n", getRevokeMemo());
     }
 
     return true;
@@ -1007,15 +1042,21 @@ bool CMPTransaction::interpret_NonFungibleData()
     SwapByteOrder64(nonfungible_token_end);
     memcpy(&nonfungible_data_type, &pkt[24], 1);
 
-    const char* p = 25 + (char*) &pkt;
-    std::string spstr(p);
-    memcpy(nonfungible_data, spstr.c_str(), std::min(spstr.length(), sizeof(nonfungible_data)-1));
+    if (version == MP_TX_PKT_V1) {
+        if (!interpretOpReturnText(25, OMNI_OP_RETURN_NFT_DATA_MAX)) {
+            return false;
+        }
+    } else {
+        const char* p = 25 + (char*) &pkt;
+        std::string spstr(p);
+        memcpy(nonfungible_data, spstr.c_str(), std::min(spstr.length(), sizeof(nonfungible_data)-1));
+    }
 
     if ((!rpcOnly && msc_debug_packets) || msc_debug_packets_readonly) {
         PrintToLog("\t                property: %d (%s)\n", property, strMPProperty(property));
         PrintToLog("\t nonfungible_token_start: %d\n", nonfungible_token_start);
         PrintToLog("\t   nonfungible_token_end: %d\n", nonfungible_token_end);
-        PrintToLog("\t                    data: %s\n", nonfungible_data);
+        PrintToLog("\t                    data: %s\n", getNonFungibleData());
     }
 
     return true;
@@ -1649,6 +1690,15 @@ int CMPTransaction::logicMath_SendToMany()
         return (PKT_ERROR_SEND_MANY -22);
     }
 
+    if (IsOpReturnDataSizeUpgradeActive(block)) {
+        if (encodingClass != OMNI_CLASS_C) {
+            return (PKT_ERROR_SEND_MANY -30);
+        }
+        if (numberOfSTMReceivers > OMNI_CLASS_C_STM_MAX_RECIPIENTS) {
+            return (PKT_ERROR_SEND_MANY -31);
+        }
+    }
+
     if (isPropertyNonFungible(property)) {
         PrintToLog("%s(): rejected: property %d is of type non-fungible\n", __func__, property);
         return (PKT_ERROR_SEND_MANY -27);
@@ -1695,6 +1745,9 @@ int CMPTransaction::logicMath_SendToMany()
             return (PKT_ERROR_SEND_MANY -27);
         }
 
+        if (amount == 0 || amount > MAX_INT_8_BYTES - totalAmount) {
+            return (PKT_ERROR_SEND_MANY -23);
+        }
         totalAmount += amount;
         totalOutputs += 1;
     }
@@ -1709,10 +1762,32 @@ int CMPTransaction::logicMath_SendToMany()
         return (PKT_ERROR_SEND_MANY -29);
     }
 
+    // Validate every intermediate balance before changing any state. This also
+    // handles repeated destinations and sends back to the sender.
+    std::map<std::string, int64_t> projected;
+    auto balance = [&](const std::string& address) -> int64_t& {
+        return projected.emplace(address, GetTokenBalance(address, property, BALANCE)).first->second;
+    };
+    for (const auto& entry : outputValuesForSTM) {
+        std::string destination;
+        if (!getValidStmAddressAt(std::get<0>(entry), destination)) {
+            return (PKT_ERROR_SEND_MANY -26);
+        }
+        const int64_t amount = static_cast<int64_t>(std::get<1>(entry));
+        if (balance(sender) < amount) {
+            return (PKT_ERROR_SEND_MANY -25);
+        }
+        balance(sender) -= amount;
+        if (balance(destination) > std::numeric_limits<int64_t>::max() - amount) {
+            return (PKT_ERROR_SEND_MANY -23);
+        }
+        balance(destination) += amount;
+    }
+
     // Move the tokens
     for (const std::tuple<uint8_t, uint64_t>& entry : outputValuesForSTM) {
         uint8_t output = std::get<0>(entry);
-        uint64_t amount = std::get<1>(entry);
+        const int64_t amount = static_cast<int64_t>(std::get<1>(entry));
 
         std::string receiver;
         assert(getValidStmAddressAt(output, receiver));
@@ -2074,6 +2149,12 @@ int CMPTransaction::logicMath_MetaDExCancelEcosystem()
     return rc;
 }
 
+/** Payment evidence is populated only from the original transaction outputs. */
+bool CMPTransaction::hasRequiredPropertyCreationPayment() const
+{
+    return !IsPropertyCreationCostRequired(block) || propertyCreationPayment;
+}
+
 /** Tx 50 */
 int CMPTransaction::logicMath_CreatePropertyFixed(CBlockIndex* pindex)
 {
@@ -2129,6 +2210,10 @@ int CMPTransaction::logicMath_CreatePropertyFixed(CBlockIndex* pindex)
     newSP.fixed = true;
     newSP.creation_block = blockHash;
     newSP.update_block = newSP.creation_block;
+
+    if (!hasRequiredPropertyCreationPayment()) {
+        return (PKT_ERROR_SP -51);
+    }
 
     const uint32_t propertyId = pDbSpInfo->putSP(ecosystem, newSP);
     assert(propertyId > 0);
@@ -2226,6 +2311,10 @@ int CMPTransaction::logicMath_CreatePropertyVariable(CBlockIndex* pindex)
     newSP.percentage = percentage;
     newSP.creation_block = blockHash;
     newSP.update_block = newSP.creation_block;
+
+    if (!hasRequiredPropertyCreationPayment()) {
+        return (PKT_ERROR_SP -51);
+    }
 
     const uint32_t propertyId = pDbSpInfo->putSP(ecosystem, newSP);
     assert(propertyId > 0);
@@ -2363,6 +2452,10 @@ int CMPTransaction::logicMath_CreatePropertyManaged(CBlockIndex* pindex)
     newSP.creation_block = blockHash;
     newSP.update_block = newSP.creation_block;
 
+    if (!hasRequiredPropertyCreationPayment()) {
+        return (PKT_ERROR_SP -51);
+    }
+
     uint32_t propertyId = pDbSpInfo->putSP(ecosystem, newSP);
     assert(propertyId > 0);
 
@@ -2454,7 +2547,7 @@ int CMPTransaction::logicMath_GrantTokens(CBlockIndex* pindex, uint256& blockHas
 
     // Move the tokens
     if (sp.unique) {
-        std::pair<int64_t,int64_t> grantedRange = pDbNFT->CreateNonFungibleTokens(property, nValue, receiver, nonfungible_data);
+        std::pair<int64_t,int64_t> grantedRange = pDbNFT->CreateNonFungibleTokens(property, nValue, receiver, getNonFungibleData());
         assert(grantedRange.first > 0);
         assert(grantedRange.second > 0);
         assert(grantedRange.second >= grantedRange.first);
@@ -3170,7 +3263,11 @@ int CMPTransaction::logicMath_NonFungibleData()
 
     // ------------------------------------------
 
-    pDbNFT->ChangeNonFungibleTokenData(property, nonfungible_token_start, nonfungible_token_end, nonfungible_data, type);
+    if (!pDbNFT->ChangeNonFungibleTokenData(property, nonfungible_token_start, nonfungible_token_end, getNonFungibleData(), type)) {
+        PrintToLog("%s(): rejected: non-fungible token range %d-%d does not exist for property %d\n",
+                __func__, nonfungible_token_start, nonfungible_token_end, property);
+        return (PKT_ERROR_NFT -32);
+    }
 
     return 0;
 }

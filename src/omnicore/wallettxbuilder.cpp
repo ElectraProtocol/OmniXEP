@@ -5,6 +5,8 @@
 #include <omnicore/log.h>
 #include <omnicore/omnicore.h>
 #include <omnicore/parsing.h>
+#include <omnicore/rules.h>
+#include <omnicore/utilsxep.h>
 #include <omnicore/script.h>
 #include <omnicore/walletutils.h>
 
@@ -35,9 +37,55 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <limits>
 
 using mastercore::AddressToPubKey;
 using mastercore::UseEncodingClassC;
+
+CAmount AddPropertyCreationBurnOutput(const std::vector<unsigned char>& payload, int tipHeight,
+                                     std::vector<std::pair<CScript, int64_t>>& outputs)
+{
+    const int lastExempt = mastercore::ConsensusParams().PROPERTY_COST_BLOCK;
+    if (payload.size() < 4 || lastExempt == std::numeric_limits<int>::max() || tipHeight < lastExempt) {
+        return 0;
+    }
+    const uint16_t type = (uint16_t(payload[2]) << 8) | payload[3];
+    if (type != MSC_TYPE_CREATE_PROPERTY_FIXED && type != MSC_TYPE_CREATE_PROPERTY_VARIABLE && type != MSC_TYPE_CREATE_PROPERTY_MANUAL) {
+        return 0;
+    }
+    for (const auto& output : outputs) {
+        if (output.first == mastercore::PropertyCreationBurnScript() && output.second >= mastercore::PROPERTY_CREATION_COST) {
+            return 0;
+        }
+    }
+    outputs.emplace_back(mastercore::PropertyCreationBurnScript(), mastercore::PROPERTY_CREATION_COST);
+    return mastercore::PROPERTY_CREATION_COST;
+}
+
+#ifdef ENABLE_WALLET
+static int WalletPayloadEncodingClass(const std::vector<unsigned char>& payload)
+{
+    const bool upgradeActive = mastercore::IsOpReturnDataSizeUpgradeActive(int64_t{mastercore::GetHeight()} + 1);
+    bool classCRequired = false;
+    if (payload.size() >= 4) {
+        const uint16_t version = (uint16_t(payload[0]) << 8) | payload[1];
+        const uint16_t type = (uint16_t(payload[2]) << 8) | payload[3];
+        const bool extended = mastercore::IsOpReturnDataVersion(type, version);
+        if (extended && !upgradeActive) {
+            return MP_ENCODING_ERROR;
+        }
+        classCRequired = extended || (upgradeActive && type == MSC_TYPE_SEND_TO_MANY);
+        if (classCRequired && payload.size() > OMNI_CLASS_C_MAX_PAYLOAD) {
+            return MP_ENCODING_ERROR;
+        }
+    }
+
+    if (UseEncodingClassC(payload.size())) {
+        return OMNI_CLASS_C;
+    }
+    return classCRequired ? MP_ENCODING_ERROR : OMNI_CLASS_B;
+}
+#endif
 
 /** Creates and sends a transaction with multiple receivers. */
 int WalletTxBuilder(
@@ -55,9 +103,10 @@ int WalletTxBuilder(
 #ifdef ENABLE_WALLET
     if (!iWallet) return MP_ERR_WALLET_ACCESS;
 
-    // Determine the class to send the transaction via - default is Class C
-    int omniTxClass = OMNI_CLASS_C;
-    if (!UseEncodingClassC(payload.size() + 1 /* OP_RETURN */ + 2 /* pushdata opcodes */)) omniTxClass = OMNI_CLASS_B;
+    const int omniTxClass = WalletPayloadEncodingClass(payload);
+    if (omniTxClass < 0) {
+        return omniTxClass;
+    }
 
     // Prepare the transaction - first setup some vars
     CCoinControl coinControl;
@@ -94,6 +143,10 @@ int WalletTxBuilder(
             }
         }
     }
+
+    // Issuance and sendrawtx must fund the next possible confirmation height.
+    // Add after explicit recipients so an existing qualifying burn is not duplicated.
+    outputAmount += AddPropertyCreationBurnOutput(payload, mastercore::GetHeight(), vecSend);
 
     // Create CRecipients for outputs
     std::vector<CRecipient> vecRecipients;
@@ -206,10 +259,9 @@ int GetDryPayloadOutputCount(
         return MP_ERR_WALLET_ACCESS;
     }
 
-    // Determine the class to send the transaction via - default is Class C
-    int omniTxClass = OMNI_CLASS_C;
-    if (!UseEncodingClassC(payload.size() + 1 /* OP_RETURN */ + 2 /* pushdata opcodes */)) {
-        omniTxClass = OMNI_CLASS_B;
+    const int omniTxClass = WalletPayloadEncodingClass(payload);
+    if (omniTxClass < 0) {
+        return omniTxClass;
     }
 
     std::vector<std::pair<CScript, int64_t> > vecSend;
@@ -305,7 +357,7 @@ int CreateFundedTransaction(
         return MP_ERR_WALLET_ACCESS;
     }
 
-    if (!UseEncodingClassC(payload.size())) {
+    if (WalletPayloadEncodingClass(payload) != OMNI_CLASS_C) {
         return MP_ENCODING_ERROR;
     }
     

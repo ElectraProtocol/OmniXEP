@@ -1,4 +1,7 @@
 #include <omnicore/encoding.h>
+#include <omnicore/createpayload.h>
+#include <omnicore/omnicore.h>
+#include <omnicore/tx.h>
 
 #include <omnicore/script.h>
 
@@ -87,8 +90,8 @@ BOOST_AUTO_TEST_CASE(class_c_with_empty_payload)
     BOOST_CHECK(!OmniCore_Encode_ClassC(vchEmptyPayload, vecOutputs));
     BOOST_CHECK_EQUAL(vecOutputs.size(), 0);
 
-    // Exactly the size of the marker
-    nMaxDatacarrierBytes = 4; // byte
+    // OP_RETURN, direct push and the four-byte marker.
+    nMaxDatacarrierBytes = 6; // byte
 
     BOOST_CHECK(OmniCore_Encode_ClassC(vchEmptyPayload, vecOutputs));
     BOOST_CHECK_EQUAL(vecOutputs.size(), 1);
@@ -97,5 +100,75 @@ BOOST_AUTO_TEST_CASE(class_c_with_empty_payload)
     nMaxDatacarrierBytes = nMaxDatacarrierBytesOriginal;
 }
 
+
+BOOST_AUTO_TEST_CASE(class_c_script_boundary)
+{
+    const unsigned int original = nMaxDatacarrierBytes;
+    nMaxDatacarrierBytes = MAX_OP_RETURN_RELAY;
+    std::vector<std::pair<CScript, int64_t>> outputs;
+    const std::vector<unsigned char> exact(OMNI_CLASS_C_MAX_PAYLOAD, 0x61);
+    const std::vector<unsigned char> oversized(OMNI_CLASS_C_MAX_PAYLOAD + 1, 0x61);
+    BOOST_CHECK(OmniCore_Encode_ClassC(exact, outputs));
+    BOOST_CHECK(!OmniCore_Encode_ClassC(oversized, outputs));
+    BOOST_CHECK_EQUAL(OmniClassCScriptSize(exact.size()), MAX_OP_RETURN_RELAY);
+    BOOST_CHECK_EQUAL(OmniClassCScriptSize(71), 77);
+    BOOST_CHECK_EQUAL(OmniClassCScriptSize(72), 79);
+    BOOST_CHECK_EQUAL(OmniClassCScriptSize(251), 258);
+    BOOST_CHECK_EQUAL(OmniClassCScriptSize(252), 260);
+    BOOST_CHECK_EQUAL(outputs.size(), 1);
+    nMaxDatacarrierBytes = original;
+}
+
+BOOST_AUTO_TEST_CASE(class_c_send_to_many_recipient_boundary)
+{
+    const unsigned int original = nMaxDatacarrierBytes;
+    nMaxDatacarrierBytes = MAX_OP_RETURN_RELAY;
+
+    std::vector<std::tuple<uint8_t, uint64_t>> recipients;
+    for (unsigned int output = 1; output <= OMNI_CLASS_C_STM_MAX_RECIPIENTS; ++output) {
+        recipients.emplace_back(output, 100000000);
+    }
+    std::vector<std::pair<CScript, int64_t>> outputs;
+    BOOST_CHECK(OmniCore_Encode_ClassC(CreatePayload_SendToMany(113, recipients), outputs));
+    BOOST_CHECK_EQUAL(OmniClassCScriptSize(9 + 9 * recipients.size()), 638);
+    recipients.emplace_back(70, 100000000);
+    BOOST_CHECK(!OmniCore_Encode_ClassC(CreatePayload_SendToMany(113, recipients), outputs));
+    BOOST_CHECK_EQUAL(outputs.size(), 1);
+    nMaxDatacarrierBytes = original;
+}
+
+BOOST_AUTO_TEST_CASE(versioned_op_return_text)
+{
+    const std::string memo(OMNI_OP_RETURN_MEMO_MAX, 'm');
+    const std::string data(OMNI_OP_RETURN_NFT_DATA_MAX, 'd');
+    CMPTransaction tx;
+    const auto decode = [&tx](std::vector<unsigned char> payload, int encoding = OMNI_CLASS_C) {
+        tx.Set("", "", 0, uint256(), 0, 0, payload.data(), payload.size(), encoding, 0);
+        return tx.interpret_Transaction();
+    };
+
+    auto legacy = CreatePayload_SimpleSend(1, 1);
+    legacy.push_back('x');
+    BOOST_CHECK(decode(legacy));
+    BOOST_CHECK(tx.getSimpleSendMemo().empty());
+
+    auto simple = CreatePayload_SimpleSend(1, 1, memo);
+    BOOST_CHECK_EQUAL(simple.size(), OMNI_CLASS_C_MAX_PAYLOAD);
+    BOOST_CHECK(decode(simple));
+    BOOST_CHECK_EQUAL(tx.getSimpleSendMemo(), memo);
+    BOOST_CHECK(!decode(simple, OMNI_CLASS_B));
+    simple.back() = 'x';
+    BOOST_CHECK(!decode(simple));
+    BOOST_CHECK(!decode(CreatePayload_SimpleSend(1, 1, memo + "x")));
+    BOOST_CHECK(!decode(CreatePayload_SimpleSend(1, 1, std::string("a\0b", 3))));
+
+    BOOST_CHECK(decode(CreatePayload_Grant(1, 1, memo, true)));
+    BOOST_CHECK_EQUAL(tx.getNonFungibleData(), memo);
+    BOOST_CHECK(decode(CreatePayload_Revoke(1, 1, memo, true)));
+    BOOST_CHECK_EQUAL(tx.getRevokeMemo(), memo);
+    BOOST_CHECK(decode(CreatePayload_SetNonFungibleData(1, 1, 1, 1, data, true)));
+    BOOST_CHECK_EQUAL(tx.getNonFungibleData(), data);
+    BOOST_CHECK(!decode(CreatePayload_SetNonFungibleData(1, 1, 1, 0, data + "x", true)));
+}
 
 BOOST_AUTO_TEST_SUITE_END()

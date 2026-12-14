@@ -1,7 +1,10 @@
 #include <omnicore/rpcvalues.h>
 
 #include <omnicore/createtx.h>
+#include <omnicore/omnicore.h>
 #include <omnicore/parse_string.h>
+#include <omnicore/rules.h>
+#include <omnicore/utilsxep.h>
 #include <omnicore/walletutils.h>
 
 #include <base58.h>
@@ -149,6 +152,26 @@ std::string ParseText(const UniValue& value)
     std::string text = value.get_str();
     if (text.size() > 255) {
         throw JSONRPCError(RPC_INVALID_PARAMETER, "Text must not be longer than 255 characters");
+    }
+    return text;
+}
+
+std::string ParseOpReturnText(const UniValue& value, uint16_t txType)
+{
+    const std::string text = value.get_str();
+    if (!mastercore::IsOpReturnDataSizeUpgradeActive(int64_t{mastercore::GetHeight()} + 1)) {
+        if (txType == MSC_TYPE_SIMPLE_SEND && !text.empty()) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, "Simple Send memos are not active");
+        }
+        return ParseText(value);
+    }
+
+    const unsigned int maxLength = txType == MSC_TYPE_NONFUNGIBLE_DATA ? OMNI_OP_RETURN_NFT_DATA_MAX : OMNI_OP_RETURN_MEMO_MAX;
+    if (text.size() > maxLength) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "OP_RETURN text exceeds " + std::to_string(maxLength) + " bytes");
+    }
+    if ((txType == MSC_TYPE_SIMPLE_SEND || text.size() >= SP_STRING_FIELD_LEN) && text.find('\0') != std::string::npos) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "OP_RETURN text contains an embedded NUL");
     }
     return text;
 }

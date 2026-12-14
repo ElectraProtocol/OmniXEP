@@ -603,7 +603,7 @@ void SetupServerArgs()
     gArgs.AddArg("-disclaimer", "Explicitly show QT disclaimer on startup (default: 0)", false, OptionsCategory::OMNI);
     gArgs.AddArg("-omniuiwalletscope", "Max. transactions to show in trade and transaction history (default: 65535)", false, OptionsCategory::OMNI);
     gArgs.AddArg("-omnishowblockconsensushash", "Calculate and log the consensus hash for the specified block", false, OptionsCategory::OMNI);
-    gArgs.AddArg("-omniuseragent", "Show Omni and Omni version in user agent string (default: 1)", false, OptionsCategory::OMNI);
+    gArgs.AddArg("-omniuseragent", "Deprecated: Omni version is always included in the user agent", false, OptionsCategory::OMNI);
 
 
 #if HAVE_DECL_DAEMON
@@ -1401,20 +1401,19 @@ bool AppInitMain(NodeContext& node)
     // sanitize comments per BIP-0014, format user agent and check total size
     std::vector<std::string> uacomments;
     for (const std::string& cmt : gArgs.GetArgs("-uacomment")) {
+        if (cmt.find(OMNI_CLIENT_NAME + ":") != std::string::npos) {
+            return InitError(_("The Omni version identifier is reserved and cannot be supplied in -uacomment.").translated);
+        }
         if (cmt != SanitizeString(cmt, SAFE_CHARS_UA_COMMENT))
             return InitError(strprintf(_("User Agent comment (%s) contains unsafe characters.").translated, cmt));
         uacomments.push_back(cmt);
     }
 
-    if (gArgs.GetArg("-omniuseragent", true)) {
-        uacomments.emplace(uacomments.begin(), OMNI_CLIENT_NAME + ":" + FormatVersion(OMNI_USERAGENT_VERSION));
-        if (gArgs.GetBoolArg("-experimental-xep-balances", DEFAULT_ADDRINDEX)) {
-            uacomments.push_back("bitcore");
-        }
-        strSubVersion = FormatSubVersion(CLIENT_NAME, CLIENT_VERSION, uacomments);
-    } else {
-        strSubVersion = FormatSubVersion(CLIENT_NAME, CLIENT_VERSION, uacomments);
+    uacomments.emplace(uacomments.begin(), OMNI_CLIENT_NAME + ":" + FormatVersion(OMNI_USERAGENT_VERSION));
+    if (gArgs.GetBoolArg("-experimental-xep-balances", DEFAULT_ADDRINDEX)) {
+        uacomments.push_back("bitcore");
     }
+    strSubVersion = FormatSubVersion(CLIENT_NAME, CLIENT_VERSION, uacomments);
 
     if (strSubVersion.size() > MAX_SUBVERSION_LENGTH) {
         return InitError(strprintf(_("Total length of network version string (%i) exceeds maximum length (%i). Reduce the number or size of uacomments.").translated,

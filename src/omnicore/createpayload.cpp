@@ -47,11 +47,11 @@ static std::vector<unsigned char> AddressToBytes(const std::string& address)
     return addressBytes;
 }
 
-std::vector<unsigned char> CreatePayload_SimpleSend(uint32_t propertyId, uint64_t amount)
+std::vector<unsigned char> CreatePayload_SimpleSend(uint32_t propertyId, uint64_t amount, const std::string& memo)
 {
     std::vector<unsigned char> payload;
     uint16_t messageType = 0;
-    uint16_t messageVer = 0;
+    uint16_t messageVer = memo.empty() ? MP_TX_PKT_V0 : MP_TX_PKT_V1;
     SwapByteOrder16(messageType);
     SwapByteOrder16(messageVer);
     SwapByteOrder32(propertyId);
@@ -61,6 +61,11 @@ std::vector<unsigned char> CreatePayload_SimpleSend(uint32_t propertyId, uint64_
     PUSH_BACK_BYTES(payload, messageType);
     PUSH_BACK_BYTES(payload, propertyId);
     PUSH_BACK_BYTES(payload, amount);
+
+    if (!memo.empty()) {
+        payload.insert(payload.end(), memo.begin(), memo.end());
+        payload.push_back('\0');
+    }
 
     return payload;
 }
@@ -153,17 +158,19 @@ std::vector<unsigned char> CreatePayload_SendToMany(uint32_t propertyId, std::ve
     return payload;
 }
 
-std::vector<unsigned char> CreatePayload_SetNonFungibleData(uint32_t propertyId, uint64_t tokenStart, uint64_t tokenEnd, uint8_t issuer, std::string& data)
+std::vector<unsigned char> CreatePayload_SetNonFungibleData(uint32_t propertyId, uint64_t tokenStart, uint64_t tokenEnd, uint8_t issuer, std::string data, bool extended)
 {
     std::vector<unsigned char> payload;
     uint16_t messageType = 201;
-    uint16_t messageVer = 0;
+    uint16_t messageVer = extended ? MP_TX_PKT_V1 : MP_TX_PKT_V0;
     SwapByteOrder16(messageType);
     SwapByteOrder16(messageVer);
     SwapByteOrder32(propertyId);
     SwapByteOrder64(tokenStart);
     SwapByteOrder64(tokenEnd);
-    if (data.size() > 255) data = data.substr(0,255);
+    if (!extended && data.size() > 255) {
+        data.resize(255);
+    }
 
     PUSH_BACK_BYTES(payload, messageVer);
     PUSH_BACK_BYTES(payload, messageType);
@@ -376,16 +383,18 @@ std::vector<unsigned char> CreatePayload_CloseCrowdsale(uint32_t propertyId)
     return payload;
 }
 
-std::vector<unsigned char> CreatePayload_Grant(uint32_t propertyId, uint64_t amount, std::string info)
+std::vector<unsigned char> CreatePayload_Grant(uint32_t propertyId, uint64_t amount, std::string info, bool extended)
 {
     std::vector<unsigned char> payload;
     uint16_t messageType = 55;
-    uint16_t messageVer = 0;
+    uint16_t messageVer = extended ? MP_TX_PKT_V1 : MP_TX_PKT_V0;
     SwapByteOrder16(messageType);
     SwapByteOrder16(messageVer);
     SwapByteOrder32(propertyId);
     SwapByteOrder64(amount);
-    if (info.size() > 255) info = info.substr(0,255);
+    if (!extended && info.size() > 255) {
+        info.resize(255);
+    }
 
     PUSH_BACK_BYTES(payload, messageVer);
     PUSH_BACK_BYTES(payload, messageType);
@@ -398,16 +407,18 @@ std::vector<unsigned char> CreatePayload_Grant(uint32_t propertyId, uint64_t amo
 }
 
 
-std::vector<unsigned char> CreatePayload_Revoke(uint32_t propertyId, uint64_t amount, std::string memo)
+std::vector<unsigned char> CreatePayload_Revoke(uint32_t propertyId, uint64_t amount, std::string memo, bool extended)
 {
     std::vector<unsigned char> payload;
     uint16_t messageType = 56;
-    uint16_t messageVer = 0;
+    uint16_t messageVer = extended ? MP_TX_PKT_V1 : MP_TX_PKT_V0;
     SwapByteOrder16(messageType);
     SwapByteOrder16(messageVer);
     SwapByteOrder32(propertyId);
     SwapByteOrder64(amount);
-    if (memo.size() > 255) memo = memo.substr(0,255);
+    if (!extended && memo.size() > 255) {
+        memo.resize(255);
+    }
 
     PUSH_BACK_BYTES(payload, messageVer);
     PUSH_BACK_BYTES(payload, messageType);

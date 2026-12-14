@@ -16,6 +16,7 @@
 #include <omnicore/version.h>
 
 #include <chainparams.h>
+#include <primitives/transaction.h>
 #include <validation.h>
 #include <script/standard.h>
 #include <uint256.h>
@@ -28,6 +29,43 @@
 
 namespace mastercore
 {
+const CScript& PropertyCreationBurnScript()
+{
+    // xBURNomniXEPXXXXXXXXXXXXXXXXbWWsD9 on mainnet. Use script bytes so
+    // validation is independent of address encoding and active network.
+    static const CScript script = CScript() << OP_HASH160 << ParseHex("22c2164bcaba40370fe0fc128008076e143c48d2") << OP_EQUAL;
+    return script;
+}
+
+bool HasPropertyCreationPayment(const CTransaction& tx)
+{
+    for (const CTxOut& output : tx.vout) {
+        if (output.nValue >= PROPERTY_CREATION_COST && output.scriptPubKey == PropertyCreationBurnScript()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool IsPropertyCreationCostRequired(int block)
+{
+    // Do not add one to PROPERTY_COST_BLOCK: INT_MAX intentionally disables it.
+    return block > ConsensusParams().PROPERTY_COST_BLOCK;
+}
+
+bool IsOpReturnDataSizeUpgradeActive(int64_t block)
+{
+    const int activation = ConsensusParams().OP_RETURN_DATA_SIZE_UPGRADE;
+    return activation != std::numeric_limits<int>::max() && block >= activation;
+}
+
+bool IsOpReturnDataVersion(uint16_t txType, uint16_t version)
+{
+    return version == MP_TX_PKT_V1 &&
+        (txType == MSC_TYPE_SIMPLE_SEND || txType == MSC_TYPE_GRANT_PROPERTY_TOKENS ||
+         txType == MSC_TYPE_REVOKE_PROPERTY_TOKENS || txType == MSC_TYPE_NONFUNGIBLE_DATA);
+}
+
 /**
  * Returns a mapping of transaction types, and the blocks at which they are enabled.
  */
@@ -182,6 +220,10 @@ CMainConsensusParams::CMainConsensusParams()
     FREEZENOTICE_FEATURE_BLOCK = std::numeric_limits<int>::max();
     FREEDEX_FEATURE_BLOCK = GENESIS_BLOCK;
     NONFUNGIBLETOKEN_ISSUER_DATA = GENESIS_BLOCK;
+
+    //v2.0.0
+    PROPERTY_COST_BLOCK = 2357000; //Last block before activation
+    OP_RETURN_DATA_SIZE_UPGRADE = 2357001; //First active block
 }
 
 /**
@@ -231,6 +273,8 @@ CTestNetConsensusParams::CTestNetConsensusParams()
     FREEZENOTICE_FEATURE_BLOCK = 0;
     FREEDEX_FEATURE_BLOCK = 0;
     NONFUNGIBLETOKEN_ISSUER_DATA = 0;
+    PROPERTY_COST_BLOCK = std::numeric_limits<int>::max();
+    OP_RETURN_DATA_SIZE_UPGRADE = 0;
 }
 
 /**
@@ -280,6 +324,8 @@ CRegTestConsensusParams::CRegTestConsensusParams()
     FREEZENOTICE_FEATURE_BLOCK = 999999;
     FREEDEX_FEATURE_BLOCK = 999999;
     NONFUNGIBLETOKEN_ISSUER_DATA = 999999;
+    PROPERTY_COST_BLOCK = std::numeric_limits<int>::max();
+    OP_RETURN_DATA_SIZE_UPGRADE = 0;
 }
 
 //! Consensus parameters for mainnet
@@ -690,6 +736,14 @@ bool IsFeatureActivated(uint16_t featureId, int transactionBlock)
  */
 bool IsTransactionTypeAllowed(int txBlock, uint32_t txProperty, uint16_t txType, uint16_t version)
 {
+    if (IsOpReturnDataVersion(txType, version)) {
+        if (!IsOpReturnDataSizeUpgradeActive(txBlock)) {
+            return false;
+        }
+        // Data versions inherit the base transaction's activation and property rules.
+        version = MP_TX_PKT_V0;
+    }
+
     const std::vector<TransactionRestriction>& vTxRestrictions = ConsensusParams().GetRestrictions();
 
     for (std::vector<TransactionRestriction>::const_iterator it = vTxRestrictions.begin(); it != vTxRestrictions.end(); ++it)

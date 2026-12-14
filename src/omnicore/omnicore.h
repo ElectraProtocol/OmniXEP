@@ -52,6 +52,13 @@ int const DONT_STORE_MAINNET_STATE_UNTIL = 2130000;
 #define MP_TX_PKT_V1  1
 #define MP_TX_PKT_V2  2
 
+// Protocol budgets for one standard Class C output, excluding the Omni marker.
+constexpr unsigned int OMNI_CLASS_C_MAX_PAYLOAD = 636;
+constexpr unsigned int OMNI_OP_RETURN_MEMO_MAX = OMNI_CLASS_C_MAX_PAYLOAD - 16 - 1;
+constexpr unsigned int OMNI_OP_RETURN_NFT_DATA_MAX = OMNI_CLASS_C_MAX_PAYLOAD - 25 - 1;
+// Type 7 consensus limit from OP_RETURN_DATA_SIZE_UPGRADE.
+constexpr unsigned int OMNI_CLASS_C_STM_MAX_RECIPIENTS = 69;
+
 
 // Transaction types, from the spec
 enum TransactionType {

@@ -78,10 +78,25 @@ bool OmniCore_Encode_ClassB(const std::string& senderAddress, const CPubKey& red
     return true;
 }
 
+size_t OmniClassCScriptSize(size_t payloadSize)
+{
+    const size_t pushSize = payloadSize + GetOmMarker().size();
+    if (pushSize < OP_PUSHDATA1) {
+        return pushSize + 2;
+    }
+    if (pushSize <= 0xff) {
+        return pushSize + 3;
+    }
+    if (pushSize <= 0xffff) {
+        return pushSize + 4;
+    }
+    return pushSize + 6;
+}
+
 /**
  * Embeds a payload in an OP_RETURN output, prefixed with a transaction marker.
  *
- * The request is rejected, if the size of the payload with marker is larger than
+ * The request is rejected if the full serialized script is larger than
  * the allowed data carrier size ("-datacarriersize=n").
  */
 bool OmniCore_Encode_ClassC(const std::vector<unsigned char>& vchPayload,
@@ -91,10 +106,11 @@ bool OmniCore_Encode_ClassC(const std::vector<unsigned char>& vchPayload,
     std::vector<unsigned char> vchOmBytes = GetOmMarker();
     vchData.insert(vchData.end(), vchOmBytes.begin(), vchOmBytes.end());
     vchData.insert(vchData.end(), vchPayload.begin(), vchPayload.end());
-    if (vchData.size() > nMaxDatacarrierBytes) { return false; }
-
     CScript script;
     script << OP_RETURN << vchData;
+    if (script.size() > nMaxDatacarrierBytes) {
+        return false;
+    }
     vecOutputs.push_back(std::make_pair(script, 0));
     return true;
 }

@@ -9,6 +9,7 @@
 #include <banman.h>
 #include <blockencodings.h>
 #include <chainparams.h>
+#include <clientversion.h>
 #include <consensus/validation.h>
 #include <hash.h>
 #include <validation.h>
@@ -26,6 +27,7 @@
 #include <txmempool.h>
 #include <util/system.h>
 #include <util/strencodings.h>
+#include <omnicore/version.h>
 
 #include <array>
 #include <memory>
@@ -1993,6 +1995,12 @@ bool ProcessMessage(CNode* pfrom, const std::string& msg_type, CDataStream& vRec
         if (!vRecv.empty()) {
             std::string strSubVer;
             vRecv >> LIMITED_STRING(strSubVer, MAX_SUBVERSION_LENGTH);
+            if (!IsSupportedOmniPeer(strSubVer)) {
+                LogPrint(BCLog::NET, "peer=%d advertises an obsolete or invalid Omni version; Omni %s or later required; disconnecting\n",
+                         pfrom->GetId(), FormatVersion(MIN_OMNI_PEER_VERSION));
+                pfrom->fDisconnect = true;
+                return false;
+            }
             cleanSubVer = SanitizeString(strSubVer);
         }
         if (!vRecv.empty()) {
