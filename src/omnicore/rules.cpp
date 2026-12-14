@@ -178,8 +178,6 @@ std::vector<TransactionCheckpoint> CMainConsensusParams::GetTransactions() const
  */
 CMainConsensusParams::CMainConsensusParams()
 {
-    PROPERTY_COST_BLOCK = 2357000; //Last block before activation
-    OP_RETURN_DATA_SIZE_UPGRADE = 2357001; //First active block
     // Exodus related:
     exodusBonusPerWeek = 0;   //No bonus
     exodusDeadline = 1698809526; // Wed Nov 01 2023 03:32:06 GMT+0000
@@ -222,6 +220,10 @@ CMainConsensusParams::CMainConsensusParams()
     FREEZENOTICE_FEATURE_BLOCK = std::numeric_limits<int>::max();
     FREEDEX_FEATURE_BLOCK = GENESIS_BLOCK;
     NONFUNGIBLETOKEN_ISSUER_DATA = GENESIS_BLOCK;
+
+    //v2.0.0
+    PROPERTY_COST_BLOCK = 2357000; //Last block before activation
+    OP_RETURN_DATA_SIZE_UPGRADE = 2357001; //First active block
 }
 
 /**
@@ -229,8 +231,6 @@ CMainConsensusParams::CMainConsensusParams()
  */
 CTestNetConsensusParams::CTestNetConsensusParams()
 {
-    PROPERTY_COST_BLOCK = std::numeric_limits<int>::max();
-    OP_RETURN_DATA_SIZE_UPGRADE = GENESIS_BLOCK;
     // Exodus related:
     exodusBonusPerWeek = 0.00;
     exodusDeadline = 1377993600;
@@ -273,6 +273,8 @@ CTestNetConsensusParams::CTestNetConsensusParams()
     FREEZENOTICE_FEATURE_BLOCK = 0;
     FREEDEX_FEATURE_BLOCK = 0;
     NONFUNGIBLETOKEN_ISSUER_DATA = 0;
+    PROPERTY_COST_BLOCK = std::numeric_limits<int>::max();
+    OP_RETURN_DATA_SIZE_UPGRADE = 0;
 }
 
 /**
@@ -280,8 +282,6 @@ CTestNetConsensusParams::CTestNetConsensusParams()
  */
 CRegTestConsensusParams::CRegTestConsensusParams()
 {
-    PROPERTY_COST_BLOCK = std::numeric_limits<int>::max();
-    OP_RETURN_DATA_SIZE_UPGRADE = GENESIS_BLOCK;
     // Exodus related:
     exodusBonusPerWeek = 0.00;
     exodusDeadline = 1377993600;
@@ -324,6 +324,8 @@ CRegTestConsensusParams::CRegTestConsensusParams()
     FREEZENOTICE_FEATURE_BLOCK = 999999;
     FREEDEX_FEATURE_BLOCK = 999999;
     NONFUNGIBLETOKEN_ISSUER_DATA = 999999;
+    PROPERTY_COST_BLOCK = std::numeric_limits<int>::max();
+    OP_RETURN_DATA_SIZE_UPGRADE = 0;
 }
 
 //! Consensus parameters for mainnet

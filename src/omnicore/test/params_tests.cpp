@@ -23,7 +23,7 @@ BOOST_AUTO_TEST_CASE(op_return_data_upgrade_keeps_legacy_rules)
 {
     auto& params = MutableConsensusParams();
     const int original = params.OP_RETURN_DATA_SIZE_UPGRADE;
-    const int height = 2358000;
+    const int height = 2357001;
     for (const uint16_t type : {MSC_TYPE_SIMPLE_SEND, MSC_TYPE_GRANT_PROPERTY_TOKENS,
                                MSC_TYPE_REVOKE_PROPERTY_TOKENS, MSC_TYPE_NONFUNGIBLE_DATA}) {
         BOOST_CHECK(!IsTransactionTypeAllowed(height, OMNI_PROPERTY_MSC, type, MP_TX_PKT_V1));
