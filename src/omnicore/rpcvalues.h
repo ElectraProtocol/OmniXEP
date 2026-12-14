@@ -33,6 +33,7 @@ uint16_t ParsePropertyType(const UniValue& value);
 uint16_t ParseManagedPropertyType(const UniValue& value);
 uint32_t ParsePreviousPropertyId(const UniValue& value);
 std::string ParseText(const UniValue& value);
+std::string ParseOpReturnText(const UniValue& value, uint16_t txType);
 int64_t ParseDeadline(const UniValue& value);
 uint8_t ParseEarlyBirdBonus(const UniValue& value);
 uint8_t ParseIssuerBonus(const UniValue& value);

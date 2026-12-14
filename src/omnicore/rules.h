@@ -22,6 +22,10 @@ const CScript& PropertyCreationBurnScript();
 bool HasPropertyCreationPayment(const CTransaction& tx);
 /** Uses the containing block height; the configured block itself is exempt. */
 bool IsPropertyCreationCostRequired(int block);
+/** Whether the new Class C rules apply at the supplied block height. */
+bool IsOpReturnDataSizeUpgradeActive(int64_t block);
+/** Identifies the new extended-data packet versions. */
+bool IsOpReturnDataVersion(uint16_t txType, uint16_t version);
 
 //! Block to enable the Exodus fundraiser address in regtest mode
 const int MONEYMAN_REGTEST_BLOCK = 101;
@@ -148,6 +152,8 @@ public:
     int MSC_MANUALSP_BLOCK;
     //! Last block exempt from the property creation burn payment.
     int PROPERTY_COST_BLOCK;
+    //! First block allowing extended Class C data. INT_MAX disables the upgrade.
+    int OP_RETURN_DATA_SIZE_UPGRADE;
     //! Block to enable send-to-owners transactions
     int MSC_STO_BLOCK;
     //! Block to enable MetaDEx transactions

@@ -53,6 +53,19 @@ bool IsPropertyCreationCostRequired(int block)
     return block > ConsensusParams().PROPERTY_COST_BLOCK;
 }
 
+bool IsOpReturnDataSizeUpgradeActive(int64_t block)
+{
+    const int activation = ConsensusParams().OP_RETURN_DATA_SIZE_UPGRADE;
+    return activation != std::numeric_limits<int>::max() && block >= activation;
+}
+
+bool IsOpReturnDataVersion(uint16_t txType, uint16_t version)
+{
+    return version == MP_TX_PKT_V1 &&
+        (txType == MSC_TYPE_SIMPLE_SEND || txType == MSC_TYPE_GRANT_PROPERTY_TOKENS ||
+         txType == MSC_TYPE_REVOKE_PROPERTY_TOKENS || txType == MSC_TYPE_NONFUNGIBLE_DATA);
+}
+
 /**
  * Returns a mapping of transaction types, and the blocks at which they are enabled.
  */
@@ -165,7 +178,8 @@ std::vector<TransactionCheckpoint> CMainConsensusParams::GetTransactions() const
  */
 CMainConsensusParams::CMainConsensusParams()
 {
-    PROPERTY_COST_BLOCK = 2357000;
+    PROPERTY_COST_BLOCK = 2357000; //Last block before activation
+    OP_RETURN_DATA_SIZE_UPGRADE = 2357001; //First active block
     // Exodus related:
     exodusBonusPerWeek = 0;   //No bonus
     exodusDeadline = 1698809526; // Wed Nov 01 2023 03:32:06 GMT+0000
@@ -216,6 +230,7 @@ CMainConsensusParams::CMainConsensusParams()
 CTestNetConsensusParams::CTestNetConsensusParams()
 {
     PROPERTY_COST_BLOCK = std::numeric_limits<int>::max();
+    OP_RETURN_DATA_SIZE_UPGRADE = GENESIS_BLOCK;
     // Exodus related:
     exodusBonusPerWeek = 0.00;
     exodusDeadline = 1377993600;
@@ -266,6 +281,7 @@ CTestNetConsensusParams::CTestNetConsensusParams()
 CRegTestConsensusParams::CRegTestConsensusParams()
 {
     PROPERTY_COST_BLOCK = std::numeric_limits<int>::max();
+    OP_RETURN_DATA_SIZE_UPGRADE = GENESIS_BLOCK;
     // Exodus related:
     exodusBonusPerWeek = 0.00;
     exodusDeadline = 1377993600;
@@ -718,6 +734,14 @@ bool IsFeatureActivated(uint16_t featureId, int transactionBlock)
  */
 bool IsTransactionTypeAllowed(int txBlock, uint32_t txProperty, uint16_t txType, uint16_t version)
 {
+    if (IsOpReturnDataVersion(txType, version)) {
+        if (!IsOpReturnDataSizeUpgradeActive(txBlock)) {
+            return false;
+        }
+        // Data versions inherit the base transaction's activation and property rules.
+        version = MP_TX_PKT_V0;
+    }
+
     const std::vector<TransactionRestriction>& vTxRestrictions = ConsensusParams().GetRestrictions();
 
     for (std::vector<TransactionRestriction>::const_iterator it = vTxRestrictions.begin(); it != vTxRestrictions.end(); ++it)

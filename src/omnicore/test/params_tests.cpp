@@ -19,6 +19,30 @@ BOOST_AUTO_TEST_CASE(get_params)
     BOOST_CHECK_EQUAL(params.exodusReward, 100);
 }
 
+BOOST_AUTO_TEST_CASE(op_return_data_upgrade_keeps_legacy_rules)
+{
+    auto& params = MutableConsensusParams();
+    const int original = params.OP_RETURN_DATA_SIZE_UPGRADE;
+    const int height = 2358000;
+    for (const uint16_t type : {MSC_TYPE_SIMPLE_SEND, MSC_TYPE_GRANT_PROPERTY_TOKENS,
+                               MSC_TYPE_REVOKE_PROPERTY_TOKENS, MSC_TYPE_NONFUNGIBLE_DATA}) {
+        BOOST_CHECK(!IsTransactionTypeAllowed(height, OMNI_PROPERTY_MSC, type, MP_TX_PKT_V1));
+        BOOST_CHECK(!IsTransactionTypeAllowed(height, OMNI_PROPERTY_TMSC, type, MP_TX_PKT_V1));
+    }
+
+    params.OP_RETURN_DATA_SIZE_UPGRADE = height;
+    for (const uint16_t type : {MSC_TYPE_SIMPLE_SEND, MSC_TYPE_GRANT_PROPERTY_TOKENS,
+                               MSC_TYPE_REVOKE_PROPERTY_TOKENS, MSC_TYPE_NONFUNGIBLE_DATA}) {
+        BOOST_CHECK(!IsTransactionTypeAllowed(height - 1, OMNI_PROPERTY_MSC, type, MP_TX_PKT_V1));
+        BOOST_CHECK(!IsTransactionTypeAllowed(height - 1, OMNI_PROPERTY_TMSC, type, MP_TX_PKT_V1));
+        BOOST_CHECK(IsTransactionTypeAllowed(height, OMNI_PROPERTY_MSC, type, MP_TX_PKT_V1));
+        BOOST_CHECK(IsTransactionTypeAllowed(height, OMNI_PROPERTY_MSC, type, MP_TX_PKT_V0));
+        BOOST_CHECK(!IsTransactionTypeAllowed(height, OMNI_PROPERTY_XEP, type, MP_TX_PKT_V1));
+    }
+    BOOST_CHECK(!IsTransactionTypeAllowed(height, OMNI_PROPERTY_MSC, MSC_TYPE_CREATE_PROPERTY_FIXED, MP_TX_PKT_V1));
+    params.OP_RETURN_DATA_SIZE_UPGRADE = original;
+}
+
 BOOST_AUTO_TEST_CASE(network_restrictions_main)
 {
     const CConsensusParams& params = ConsensusParams("main");

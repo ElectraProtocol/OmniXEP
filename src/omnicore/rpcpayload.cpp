@@ -2,9 +2,11 @@
 #include <omnicore/nftdb.h>
 #include <omnicore/rpcvalues.h>
 #include <omnicore/rpcrequirements.h>
+#include <omnicore/rules.h>
 #include <omnicore/omnicore.h>
 #include <omnicore/sp.h>
 #include <omnicore/tx.h>
+#include <omnicore/utilsxep.h>
 
 #include <rpc/server.h>
 #include <rpc/util.h>
@@ -24,6 +26,7 @@ static UniValue omni_createpayload_simplesend(const JSONRPCRequest& request)
        {
            {"propertyid", RPCArg::Type::NUM, RPCArg::Optional::NO, "the identifier of the tokens to send\n"},
            {"amount", RPCArg::Type::STR, RPCArg::Optional::NO, "the amount to send\n"},
+           {"memo", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "optional memo, up to 619 bytes after activation"},
        },
        RPCResult{
            RPCResult::Type::STR_HEX, "payload", "the hex-encoded payload",
@@ -37,7 +40,8 @@ static UniValue omni_createpayload_simplesend(const JSONRPCRequest& request)
     uint32_t propertyId = ParsePropertyId(request.params[0]);
     int64_t amount = ParseAmount(request.params[1], isPropertyDivisible(propertyId));
 
-    std::vector<unsigned char> payload = CreatePayload_SimpleSend(propertyId, amount);
+    const std::string memo = request.params[2].isNull() ? "" : ParseOpReturnText(request.params[2], MSC_TYPE_SIMPLE_SEND);
+    std::vector<unsigned char> payload = CreatePayload_SimpleSend(propertyId, amount, memo);
 
     return HexStr(payload.begin(), payload.end());
 }
@@ -120,11 +124,11 @@ static UniValue omni_createpayload_setnonfungibledata(const JSONRPCRequest& requ
     uint64_t tokenStart = request.params[1].get_int64();
     int64_t tokenEnd =  request.params[2].get_int64();
     bool issuer = request.params[3].isNum() ? (request.params[3].get_int() != 0) : request.params[3].get_bool();
-    std::string data = ParseText(request.params[4]);
+    std::string data = ParseOpReturnText(request.params[4], MSC_TYPE_NONFUNGIBLE_DATA);
 
     RequireSaneNonFungibleRange(tokenStart, tokenEnd);
 
-    std::vector<unsigned char> payload = CreatePayload_SetNonFungibleData(propertyId,  tokenStart, tokenEnd, issuer, data);
+    std::vector<unsigned char> payload = CreatePayload_SetNonFungibleData(propertyId, tokenStart, tokenEnd, issuer, data, data.size() >= SP_STRING_FIELD_LEN);
 
     return HexStr(payload.begin(), payload.end());
 }
@@ -158,6 +162,11 @@ static UniValue omni_createpayload_sendtomany(const JSONRPCRequest& request)
 
     uint32_t propertyId = ParsePropertyId(request.params[0]);
     std::vector<std::tuple<uint8_t, uint64_t>> outputValues;
+
+    if (IsOpReturnDataSizeUpgradeActive(int64_t{GetHeight()} + 1) &&
+        request.params[1].size() > OMNI_CLASS_C_STM_MAX_RECIPIENTS) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "Send To Many supports at most 69 recipients in Class C");
+    }
 
     uint64_t total = 0;
     for (unsigned int idx = 0; idx < request.params[1].size(); idx++) {
@@ -458,9 +467,9 @@ static UniValue omni_createpayload_grant(const JSONRPCRequest& request)
 
     uint32_t propertyId = ParsePropertyId(request.params[0]);
     int64_t amount = ParseAmount(request.params[1], isPropertyDivisible(propertyId));
-    std::string info = (request.params.size() > 2) ? ParseText(request.params[2]): "";
+    std::string info = (request.params.size() > 2) ? ParseOpReturnText(request.params[2], MSC_TYPE_GRANT_PROPERTY_TOKENS) : "";
 
-    std::vector<unsigned char> payload = CreatePayload_Grant(propertyId, amount, info);
+    std::vector<unsigned char> payload = CreatePayload_Grant(propertyId, amount, info, info.size() >= SP_STRING_FIELD_LEN);
 
     return HexStr(payload.begin(), payload.end());
 }
@@ -486,9 +495,9 @@ static UniValue omni_createpayload_revoke(const JSONRPCRequest& request)
 
     uint32_t propertyId = ParsePropertyId(request.params[0]);
     int64_t amount = ParseAmount(request.params[1], isPropertyDivisible(propertyId));
-    std::string memo = (request.params.size() > 2) ? ParseText(request.params[2]): "";
+    std::string memo = (request.params.size() > 2) ? ParseOpReturnText(request.params[2], MSC_TYPE_REVOKE_PROPERTY_TOKENS) : "";
 
-    std::vector<unsigned char> payload = CreatePayload_Revoke(propertyId, amount, memo);
+    std::vector<unsigned char> payload = CreatePayload_Revoke(propertyId, amount, memo, memo.size() >= SP_STRING_FIELD_LEN);
 
     return HexStr(payload.begin(), payload.end());
 }
@@ -807,7 +816,7 @@ static UniValue omni_createpayload_anydata(const JSONRPCRequest& request)
 static const CRPCCommand commands[] =
 { //  category                         name                                      actor (function)                         okSafeMode
   //  -------------------------------- ----------------------------------------- ---------------------------------------- ----------
-    { "omni layer (payload creation)", "omni_createpayload_simplesend",          &omni_createpayload_simplesend,          {"propertyid", "amount"} },
+    { "omni layer (payload creation)", "omni_createpayload_simplesend",          &omni_createpayload_simplesend,          {"propertyid", "amount", "memo"} },
     { "omni layer (payload creation)", "omni_createpayload_sendall",             &omni_createpayload_sendall,             {"ecosystem"} },
     { "omni layer (payload creation)", "omni_createpayload_sendtomany",          &omni_createpayload_sendtomany,          {"propertyid", "mapping"} },
     { "omni layer (payload creation)", "omni_createpayload_dexsell",             &omni_createpayload_dexsell,             {"propertyidforsale", "amountforsale", "amountdesired", "paymentwindow", "minacceptfee", "action"} },

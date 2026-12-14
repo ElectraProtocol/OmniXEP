@@ -311,6 +311,10 @@ bool showRefForTx(uint32_t txType)
 
 void populateRPCTypeSimpleSend(CMPTransaction& omniObj, UniValue& txobj)
 {
+    if (!omniObj.getSimpleSendMemo().empty()) {
+        txobj.pushKV("memo", omniObj.getSimpleSendMemo());
+    }
+
     uint32_t propertyId = omniObj.getProperty();
     int64_t crowdPropertyId = 0, crowdTokens = 0, issuerTokens = 0;
     LOCK(cs_tally);

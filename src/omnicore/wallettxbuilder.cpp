@@ -62,6 +62,31 @@ CAmount AddPropertyCreationBurnOutput(const std::vector<unsigned char>& payload,
     return mastercore::PROPERTY_CREATION_COST;
 }
 
+#ifdef ENABLE_WALLET
+static int WalletPayloadEncodingClass(const std::vector<unsigned char>& payload)
+{
+    const bool upgradeActive = mastercore::IsOpReturnDataSizeUpgradeActive(int64_t{mastercore::GetHeight()} + 1);
+    bool classCRequired = false;
+    if (payload.size() >= 4) {
+        const uint16_t version = (uint16_t(payload[0]) << 8) | payload[1];
+        const uint16_t type = (uint16_t(payload[2]) << 8) | payload[3];
+        const bool extended = mastercore::IsOpReturnDataVersion(type, version);
+        if (extended && !upgradeActive) {
+            return MP_ENCODING_ERROR;
+        }
+        classCRequired = extended || (upgradeActive && type == MSC_TYPE_SEND_TO_MANY);
+        if (classCRequired && payload.size() > OMNI_CLASS_C_MAX_PAYLOAD) {
+            return MP_ENCODING_ERROR;
+        }
+    }
+
+    if (UseEncodingClassC(payload.size())) {
+        return OMNI_CLASS_C;
+    }
+    return classCRequired ? MP_ENCODING_ERROR : OMNI_CLASS_B;
+}
+#endif
+
 /** Creates and sends a transaction with multiple receivers. */
 int WalletTxBuilder(
         const std::string& senderAddress,
@@ -78,9 +103,10 @@ int WalletTxBuilder(
 #ifdef ENABLE_WALLET
     if (!iWallet) return MP_ERR_WALLET_ACCESS;
 
-    // Determine the class to send the transaction via - default is Class C
-    int omniTxClass = OMNI_CLASS_C;
-    if (!UseEncodingClassC(payload.size() + 1 /* OP_RETURN */ + 2 /* pushdata opcodes */)) omniTxClass = OMNI_CLASS_B;
+    const int omniTxClass = WalletPayloadEncodingClass(payload);
+    if (omniTxClass < 0) {
+        return omniTxClass;
+    }
 
     // Prepare the transaction - first setup some vars
     CCoinControl coinControl;
@@ -233,10 +259,9 @@ int GetDryPayloadOutputCount(
         return MP_ERR_WALLET_ACCESS;
     }
 
-    // Determine the class to send the transaction via - default is Class C
-    int omniTxClass = OMNI_CLASS_C;
-    if (!UseEncodingClassC(payload.size() + 1 /* OP_RETURN */ + 2 /* pushdata opcodes */)) {
-        omniTxClass = OMNI_CLASS_B;
+    const int omniTxClass = WalletPayloadEncodingClass(payload);
+    if (omniTxClass < 0) {
+        return omniTxClass;
     }
 
     std::vector<std::pair<CScript, int64_t> > vecSend;
@@ -332,7 +357,7 @@ int CreateFundedTransaction(
         return MP_ERR_WALLET_ACCESS;
     }
 
-    if (!UseEncodingClassC(payload.size())) {
+    if (WalletPayloadEncodingClass(payload) != OMNI_CLASS_C) {
         return MP_ENCODING_ERROR;
     }
     

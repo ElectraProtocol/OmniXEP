@@ -55,7 +55,8 @@ private:
     uint64_t nNewValue;
 
     // RevokeTokens
-    char revoke_memo[SP_STRING_FIELD_LEN]; // GrantData, IssuerData or HolderData
+    char revoke_memo[SP_STRING_FIELD_LEN];
+    std::string op_return_text; // Versioned memo or NFT metadata.
 
     // SimpleSend, SendToOwners, TradeOffer, MetaDEx, AcceptOfferXEP,
     // CreatePropertyFixed, CreatePropertyVariable, CloseCrowdsale,
@@ -126,6 +127,7 @@ private:
      * Payload parsing
      */
     bool interpret_TransactionType();
+    bool interpretOpReturnText(int offset, unsigned int maxLength);
     bool interpret_SimpleSend();
     bool interpret_SendToOwners();
     bool interpret_SendAll();
@@ -226,7 +228,8 @@ public:
     std::string getReceiver() const { return receiver; }
     std::string getPayload() const { return HexStr(pkt, pkt + pkt_size); }
     std::string getPayloadData() const { return HexStr(pkt + 4 /* skip version and type */, pkt + pkt_size); }
-    std::string getRevokeMemo() const { return revoke_memo; };
+    const std::string& getSimpleSendMemo() const { return op_return_text; }
+    std::string getRevokeMemo() const { return version == MP_TX_PKT_V1 ? op_return_text : std::string(revoke_memo); }
     uint64_t getAmount() const { return nValue; }
     uint64_t getNewAmount() const { return nNewValue; }
     uint8_t getEcosystem() const { return ecosystem; }
@@ -254,7 +257,7 @@ public:
     uint64_t getNonFungibleTokenStart() const { return nonfungible_token_start; }
     uint64_t getNonFungibleTokenEnd() const { return nonfungible_token_end; }
     uint64_t getNonFungibleDataType() const { return nonfungible_data_type; }
-    std::string getNonFungibleData() const { return nonfungible_data; }
+    std::string getNonFungibleData() const { return version == MP_TX_PKT_V1 ? op_return_text : std::string(nonfungible_data); }
 
     // Send To Many
     // ** Returns number of STM receivers. */
@@ -323,6 +326,8 @@ public:
         nonfungible_token_start = 0;
         nonfungible_token_end = 0;
         memset(&nonfungible_data, 0, sizeof(nonfungible_data));
+        memset(&revoke_memo, 0, sizeof(revoke_memo));
+        op_return_text.clear();
         numberOfSTMReceivers = 0;
         outputValuesForSTM.clear();
         validOutputAddressesForSTM.clear();
