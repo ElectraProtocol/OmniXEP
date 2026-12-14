@@ -1,10 +1,10 @@
-# NFT metadata range validation and snapshot cleanup (OmniXEP 2.1.0)
+# NFT metadata range validation and snapshot cleanup (OmniXEP 2.0.0)
 
 ## Consensus behavior
 
 Type 201 metadata transactions must refer entirely to minted NFT IDs. `CMPNonFungibleTokensDB::HasNonFungibleTokenRange` checks ownership-index ranges in numeric token order, so an issuer may update a range split across multiple owners while a gap or unminted ID is rejected. The database helper checks again before writing metadata. The transaction returns `PKT_ERROR_NFT -32` for a missing range, with no metadata mutation.
 
-The user selected enforcement from genesis if the layer is replayed. The user also confirmed that no affected transaction has occurred, because the public interface checks token existence and no transactions were made outside it. `DB_VERSION` remains 8 in `../omnicore.h`; the 2.1.0 upgrade keeps existing Omni layer databases and snapshots. No automatic reparse is introduced by this change. A future replay will apply the stricter rule to every block.
+The user selected enforcement from genesis if the layer is replayed. The user also confirmed that no affected transaction has occurred, because the public interface checks token existence and no transactions were made outside it. `DB_VERSION` remains 8 in `../omnicore.h`; the 2.0.0 upgrade keeps existing Omni layer databases and snapshots. No automatic reparse is introduced by this change. A future replay will apply the stricter rule to every block.
 
 ## Snapshot cleanup
 
@@ -12,7 +12,7 @@ The user selected enforcement from genesis if the layer is replayed. The user al
 
 ## Version and peers
 
-Omni Core is 2.1.0; the embedded XEP client remains 1.0.5. Identified Omni peers below 2.1.0 are rejected by the existing user-agent check. Unidentified Layer 1 peers remain eligible. The user-agent identifier is unauthenticated, so every node must validate the updated rule locally. Backend and desktop bundles that run OmniXEP need the 2.1.0 daemon before they process replayed layer state.
+Omni Core is 2.0.0 and the embedded XEP client is 1.0.5. The user-agent check rejects identified Omni peers below 2.0.0. Unidentified Layer 1 peers remain eligible. The user-agent identifier is unauthenticated, so every node must validate the updated rule locally. Backend and desktop bundles that run OmniXEP need the 2.0.0 release daemon before they process replayed layer state.
 
 ## Local validation
 

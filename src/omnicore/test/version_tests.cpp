@@ -27,30 +27,30 @@ BOOST_AUTO_TEST_CASE(version_comparison)
 
 BOOST_AUTO_TEST_CASE(version_string)
 {
-    BOOST_CHECK_EQUAL(OmniCoreVersion(), "2.1.0");
+    BOOST_CHECK_EQUAL(OmniCoreVersion(), "2.0.0");
     BOOST_CHECK_EQUAL(XepCoreVersion(), "1.0.5");
 }
 
 BOOST_AUTO_TEST_CASE(version_number)
 {
-    BOOST_CHECK_EQUAL(OMNICORE_VERSION, 200010000000LL);
+    BOOST_CHECK_EQUAL(OMNICORE_VERSION, 200000000000LL);
 }
 
 BOOST_AUTO_TEST_CASE(config_package_version)
 {
     // the package version is used in the file names:
-    BOOST_CHECK_EQUAL(PACKAGE_VERSION, "2.1.0");
+    BOOST_CHECK_EQUAL(PACKAGE_VERSION, "2.0.0");
 }
 
 BOOST_AUTO_TEST_CASE(omni_peer_minimum)
 {
     for (const std::string& agent : {
-            "", "/Satoshi:1.0.5/", "/Satoshi:1.0.5(Omni:2.1.0)/",
-            "/Satoshi:1.0.5(Omni:2.1.0.1; bitcore)/", "Omni:2.10.0", "Omni:10.0.0"}) {
+            "", "/Satoshi:1.0.5/", "/Satoshi:1.0.5(Omni:2.0.0)/",
+            "/Satoshi:1.0.5(Omni:2.0.0.1; bitcore)/", "Omni:2.1.0", "Omni:2.10.0", "Omni:10.0.0"}) {
         BOOST_CHECK_MESSAGE(IsSupportedOmniPeer(agent), agent);
     }
     for (const std::string& agent : {
-            "Omni:2.0.0", "Omni:2.0.99", "Omni:1.0.2", "Omni:1.99.99", "Omni:", "Omni:2", "Omni:2.0", "Omni:2.1.0.",
+            "Omni:1.0.2", "Omni:1.99.99", "Omni:", "Omni:2", "Omni:2.0", "Omni:2.1.0.",
             "Omni:2.1.0.0.", "Omni:2.1.0.0.1", "Omni:2.1.0evil", "Omni:-2.1.0",
             "Omni:4294967296.0.0", "Omni:2.99999999999999999999999999.0",
             "/Satoshi:1.0.5(Omni:2.1.0; Omni:1.0.2)/", "Omni:2.1.0; Omni:2.1.0"}) {
