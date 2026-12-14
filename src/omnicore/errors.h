@@ -382,6 +382,13 @@ inline std::string error_str(int ec) {
           ec_str = "Sender %s does not own the range being sent";
           break;
 
+      case PKT_ERROR_SEND_MANY -30:
+          ec_str = "Send To Many requires Class C encoding";
+          break;
+      case PKT_ERROR_SEND_MANY -31:
+          ec_str = "Send To Many recipient count exceeds the consensus limit";
+          break;
+
       default:
           ec_str = "Unknown error";
   }

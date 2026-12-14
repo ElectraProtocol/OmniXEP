@@ -1690,6 +1690,15 @@ int CMPTransaction::logicMath_SendToMany()
         return (PKT_ERROR_SEND_MANY -22);
     }
 
+    if (IsOpReturnDataSizeUpgradeActive(block)) {
+        if (encodingClass != OMNI_CLASS_C) {
+            return (PKT_ERROR_SEND_MANY -30);
+        }
+        if (numberOfSTMReceivers > OMNI_CLASS_C_STM_MAX_RECIPIENTS) {
+            return (PKT_ERROR_SEND_MANY -31);
+        }
+    }
+
     if (isPropertyNonFungible(property)) {
         PrintToLog("%s(): rejected: property %d is of type non-fungible\n", __func__, property);
         return (PKT_ERROR_SEND_MANY -27);

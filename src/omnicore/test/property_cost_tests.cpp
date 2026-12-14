@@ -336,6 +336,48 @@ BOOST_AUTO_TEST_CASE(reconfirmation_across_boundary_uses_containing_height)
     BOOST_CHECK_EQUAL(pDbSpInfo->findSPByTX(unpaid.GetHash()), expectedId);
 }
 
+BOOST_AUTO_TEST_CASE(send_to_many_class_and_recipient_limit_at_activation)
+{
+    LOCK(cs_main);
+    CBlockIndex* original = ChainActive().Tip();
+    const uint256 activationHash = uint256S("02");
+    CBlockIndex activationBlock;
+    activationBlock.pprev = original;
+    activationBlock.nHeight = original->nHeight + 1;
+    activationBlock.phashBlock = &activationHash;
+    struct RestoreTip {
+        CBlockIndex* original;
+        ~RestoreTip() { ChainActive().SetTip(original); }
+    } restore{original};
+    ChainActive().SetTip(&activationBlock);
+    MutableConsensusParams().OP_RETURN_DATA_SIZE_UPGRADE = activationBlock.nHeight;
+
+    const std::string sender = "stm-sender";
+    const std::string receiver = "stm-receiver";
+    const uint32_t property = OMNI_PROPERTY_MSC;
+    const auto checkTransfer = [&](unsigned int entries, int encoding, int height, int expectedResult) {
+        mp_tally_map.clear();
+        BOOST_REQUIRE(update_tally_map(sender, property, 100, BALANCE));
+        // Repeated destinations still count as separate payload entries.
+        const std::vector<std::tuple<uint8_t, uint64_t>> recipients(entries, {1, 1});
+        auto payload = CreatePayload_SendToMany(property, recipients);
+        CMPTransaction omni;
+        omni.Set(sender, "", 0, uint256(), height, 0, payload.data(), payload.size(), encoding, 0);
+        omni.addValidStmAddress(1, receiver);
+        omni.unlockLogic();
+        BOOST_CHECK_EQUAL(omni.interpretPacket(), expectedResult);
+        const int64_t credited = expectedResult == 0 ? entries : 0;
+        BOOST_CHECK_EQUAL(GetTokenBalance(sender, property, BALANCE), 100 - credited);
+        BOOST_CHECK_EQUAL(GetTokenBalance(receiver, property, BALANCE), credited);
+    };
+
+    checkTransfer(70, OMNI_CLASS_C, original->nHeight, 0);
+    checkTransfer(70, OMNI_CLASS_B, original->nHeight, 0);
+    checkTransfer(69, OMNI_CLASS_C, activationBlock.nHeight, 0);
+    checkTransfer(70, OMNI_CLASS_C, activationBlock.nHeight, PKT_ERROR_SEND_MANY -31);
+    checkTransfer(1, OMNI_CLASS_B, activationBlock.nHeight, PKT_ERROR_SEND_MANY -30);
+}
+
 BOOST_AUTO_TEST_CASE(existing_property_sends_and_nft_grants_do_not_pay)
 {
     MutableConsensusParams().PROPERTY_COST_BLOCK = 0;
